@@ -24,8 +24,8 @@ Configura.
 
 ## Writing a feature
 
-Implement `ConfiguraFeature` from `configura-api`. Every method has an empty default, so a feature
-overrides only what it contributes.
+Implement `ConfiguraFeature` (package `me.whereareiam.configura.feature`) from `configura-api`.
+Every method has an empty default, so a feature overrides only what it contributes.
 
 | Method | Contribution |
 | --- | --- |

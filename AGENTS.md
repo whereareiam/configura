@@ -7,8 +7,9 @@ the user wrote, and writes the result back. YAML and JSON are built in. Java 17 
 ## Modules
 
 - `configura-api`: what applications and features compile against. `@Merge` and its defaults,
-  documents, readers, writers, exceptions and the feature contract `ConfiguraFeature`. Public API: every change is
-  compatibility-sensitive and needs complete Javadocs.
+  documents, readers, writers, exceptions and the feature contract `ConfiguraFeature` (package
+  `me.whereareiam.configura.feature`). Public API: every change is compatibility-sensitive and
+  needs complete Javadocs.
 - `configura-common`: the shared implementation, the merge engine, defaults, document handling,
   readers, writers and the duration format.
 - `configura`: the artifact applications depend on, with the entry points such as `Config`; it

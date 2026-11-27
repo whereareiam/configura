@@ -2,6 +2,10 @@ plugins {
     id("publish")
 }
 
+javaModule {
+    name = "me.whereareiam.configura"
+}
+
 dependencies {
     api(project(":configura-api"))
     implementation(project(":configura-common"))

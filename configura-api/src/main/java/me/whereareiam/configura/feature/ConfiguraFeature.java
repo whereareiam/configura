@@ -1,4 +1,4 @@
-package me.whereareiam.configura;
+package me.whereareiam.configura.feature;
 
 import com.fasterxml.jackson.databind.Module;
 import com.fasterxml.jackson.databind.ObjectMapper;

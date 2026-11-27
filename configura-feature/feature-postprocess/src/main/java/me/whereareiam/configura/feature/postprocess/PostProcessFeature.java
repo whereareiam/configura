@@ -1,6 +1,6 @@
 package me.whereareiam.configura.feature.postprocess;
 
-import me.whereareiam.configura.ConfiguraFeature;
+import me.whereareiam.configura.feature.ConfiguraFeature;
 import me.whereareiam.configura.document.DocumentPhase;
 import org.jetbrains.annotations.NotNull;
 

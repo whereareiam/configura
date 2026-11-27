@@ -2,6 +2,7 @@ package me.whereareiam.configura;
 
 import com.fasterxml.jackson.databind.Module;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import me.whereareiam.configura.feature.ConfiguraFeature;
 import me.whereareiam.configura.merge.defaults.DefaultsProvider;
 import me.whereareiam.configura.type.Format;
 import org.jetbrains.annotations.NotNull;

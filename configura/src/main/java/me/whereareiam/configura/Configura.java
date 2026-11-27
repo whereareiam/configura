@@ -18,6 +18,7 @@ import me.whereareiam.configura.common.writer.DefaultConfigWriter;
 import me.whereareiam.configura.document.DocumentProcessor;
 import me.whereareiam.configura.document.DocumentTypeContext;
 import me.whereareiam.configura.exception.ConfigException;
+import me.whereareiam.configura.feature.ConfiguraFeature;
 import me.whereareiam.configura.merge.MergeBehavior;
 import me.whereareiam.configura.merge.defaults.DefaultsProvider;
 import me.whereareiam.configura.reader.ConfigReader;
