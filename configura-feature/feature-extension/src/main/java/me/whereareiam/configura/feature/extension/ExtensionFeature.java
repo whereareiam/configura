@@ -2,7 +2,7 @@ package me.whereareiam.configura.feature.extension;
 
 import com.fasterxml.jackson.databind.Module;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import me.whereareiam.configura.ConfiguraFeature;
+import me.whereareiam.configura.feature.ConfiguraFeature;
 import me.whereareiam.configura.document.DocumentTypeResolver;
 import me.whereareiam.configura.feature.extension.api.ConfigDocumentRule;
 import me.whereareiam.configura.feature.extension.api.ConfigDocumentRuleRegistry;

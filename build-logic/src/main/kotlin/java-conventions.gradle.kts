@@ -22,6 +22,14 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-parameters")
 }
 
+val javaModule = extensions.create<JavaModuleExtension>("javaModule")
+
+tasks.named<Jar>("jar") {
+	manifest {
+		attributes(mapOf("Automatic-Module-Name" to javaModule.name))
+	}
+}
+
 dependencies {
 	"compileOnly"(libs.findLibrary("jetbrains-annotations").get())
 	"testCompileOnly"(libs.findLibrary("jetbrains-annotations").get())

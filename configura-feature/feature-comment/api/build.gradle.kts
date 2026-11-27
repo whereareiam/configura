@@ -2,6 +2,10 @@ plugins {
     id("publish")
 }
 
+javaModule {
+    name = "me.whereareiam.configura.feature.comment.api"
+}
+
 group = "me.whereareiam.configura.feature"
 
 dependencies {

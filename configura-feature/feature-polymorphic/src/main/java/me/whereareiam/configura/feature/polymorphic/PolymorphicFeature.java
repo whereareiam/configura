@@ -1,7 +1,7 @@
 package me.whereareiam.configura.feature.polymorphic;
 
 import com.fasterxml.jackson.databind.Module;
-import me.whereareiam.configura.ConfiguraFeature;
+import me.whereareiam.configura.feature.ConfiguraFeature;
 import me.whereareiam.configura.document.DocumentTypeResolver;
 import me.whereareiam.configura.feature.polymorphic.api.PolymorphicRegistration;
 import me.whereareiam.configura.feature.polymorphic.api.PolymorphicRegistry;

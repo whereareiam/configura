@@ -3,6 +3,7 @@ package me.whereareiam.configura;
 import com.fasterxml.jackson.core.JsonGenerator;
 import me.whereareiam.configura.document.DocumentWrite;
 import me.whereareiam.configura.document.DocumentWriteHook;
+import me.whereareiam.configura.feature.ConfiguraFeature;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

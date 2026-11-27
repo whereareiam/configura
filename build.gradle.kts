@@ -1,1 +1,3 @@
-plugins {}
+plugins {
+	id("module-packages")
+}

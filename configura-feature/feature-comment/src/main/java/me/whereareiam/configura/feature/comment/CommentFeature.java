@@ -1,6 +1,6 @@
 package me.whereareiam.configura.feature.comment;
 
-import me.whereareiam.configura.ConfiguraFeature;
+import me.whereareiam.configura.feature.ConfiguraFeature;
 import me.whereareiam.configura.document.DocumentWriteHook;
 import org.jetbrains.annotations.NotNull;
 

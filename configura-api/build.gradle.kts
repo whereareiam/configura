@@ -2,6 +2,10 @@ plugins {
     id("publish")
 }
 
+javaModule {
+    name = "me.whereareiam.configura.api"
+}
+
 dependencies {
     api(libs.jackson)
 }
