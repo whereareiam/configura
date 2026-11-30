@@ -32,6 +32,12 @@ contract in `configura-api`.
 
 Build each change in its own `feature/...` branch and merge it into `dev` through a pull request.
 Publishing a release draft tags `dev`, publishes the Maven artifacts and attaches the jars.
+A development build is started by hand on any branch and publishes `<branch>-<short commit>` (`dev-a92e014`): to
+Maven, and as a GitHub pre-release of that name with the jars and the changes since the previous pre-release (the
+release categories of `.github/release-drafter.yml` under a development heading). Its steps come from
+`whereareiam/devops` (`release/notes/compose`, `release/prerelease/create` and `release/files/attach`, the last one
+shared with the release); the workflow token makes it, so it starts no release workflow and the release draft keeps
+counting from the last release.
 
 ### Release notes
 
