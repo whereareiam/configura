@@ -1,10 +1,13 @@
 ---
-version: 2.2.0
+version: 3.0.0
 ---
 
-# Configura 2.2.0 - [Short subtitle]
+# Configura 3.0.0 - Tracked Defaults and Java Modules
 
-[1-2 sentence summary of the release.]
+Configuration files can now follow new defaults: with `trackDefaults()`, a value nobody changed takes the
+default of the new release, and every value a user edited stays as written. Immutable models, such as records
+downgraded to an older Java, are read through their constructor, and every jar is a Java module of its own, so
+Configura loads on the module path.
 
 ## Upgrading
 
