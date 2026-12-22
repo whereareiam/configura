@@ -161,12 +161,35 @@ the current default are recorded then, and follow from the release after.
 Only `update` reads and writes the record. Keep the `.configura` directory with the document when
 you copy or move it; without it the next `update` keeps every value.
 
+## Lay files over each other
+
+An application that serves several tenants can keep shared settings in one file and let each tenant
+change some of them in its own:
+
+```java
+Settings settings = configura.merge(
+		List.of(shared.resolve("settings"), tenant.resolve("settings")),
+		new Settings()
+);
+```
+
+The files are combined before any default is filled in, a later one over the earlier ones:
+
+- a section or map is combined key by key, so the tenant's file holds only what it changes;
+- any other value replaces the one below it. A list is taken as a whole, also one with a `key`;
+- `null` clears the value below it;
+- a missing or empty file adds nothing.
+
+What none of the files has takes the model's value. Nothing is written, since the result belongs to no
+single file. `readNode(paths)` gives the combined document itself.
+
 ## Which method merges
 
 | Method | Reads the file | Applies defaults | Writes |
 | --- | --- | --- | --- |
 | `update(path, type)` | yes | yes, and moves untouched values when [tracking](#let-untouched-values-follow-new-defaults) | yes |
 | `merge(path, model)` | yes | yes, with the model's values as defaults | no |
+| `merge(paths, model)` | yes, [all of them](#lay-files-over-each-other) | yes, with the model's values as defaults | no |
 | `save(path, model)` | only for keys a feature reserves | yes, into the model's values | yes |
 | `read(path, type)` | yes | no | no |
 | `write(path, model)` | no | no | yes |
