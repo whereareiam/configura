@@ -8,6 +8,7 @@ import me.whereareiam.configura.common.ConfiguraFeatureRegistry;
 import me.whereareiam.configura.common.MapperFactory;
 import me.whereareiam.configura.type.Format;
 import me.whereareiam.configura.common.document.DefaultDocumentProcessor;
+import me.whereareiam.configura.common.merge.LayeredDocument;
 import me.whereareiam.configura.common.merge.MergeEngine;
 import me.whereareiam.configura.common.merge.defaults.DefaultsProviderRegistry;
 import me.whereareiam.configura.common.merge.track.TrackedDefaults;
@@ -163,7 +164,7 @@ public final class Configura {
 			return;
 		}
 
-		writer.writeNode(path, carryReservedKeys(existingResolvedTree(path, value.getClass()), mapper.valueToTree(value)), value.getClass());
+		writer.writeNode(path, carryReservedKeys(existingResolvedTree(path), mapper.valueToTree(value)), value.getClass());
 	}
 
 	public <T> void save(String file, T value) {
@@ -176,7 +177,7 @@ public final class Configura {
 		if (value == null) throw new NullPointerException("value");
 
 		Class<T> type = (Class<T>) value.getClass();
-		JsonNode existing = existingResolvedTree(path, type);
+		JsonNode existing = existingResolvedTree(path);
 
 		ObjectNode source = mapper.valueToTree(value);
 		ObjectNode merged = mergeUserModel(source, value, type);
@@ -199,9 +200,33 @@ public final class Configura {
 		if (value == null) throw new ConfigException("config must not be null");
 
 		Class<T> type = (Class<T>) value.getClass();
-		JsonNode existing = existingResolvedTree(path, type);
+		JsonNode existing = existingResolvedTree(path);
 		ObjectNode merged = mergeEngine.mergeDefaults(existing, value, type, null);
 		return bind(merged, type, "Failed to bind merged config to " + type.getName());
+	}
+
+	/**
+	 * Merges several files into one model, such as shared settings and one tenant's own over them. The
+	 * files are combined first, a later one over the earlier ones: sections key by key, every other
+	 * value, lists among them, as a whole. What none of them has is then filled in from the value, as
+	 * {@link #merge(Path, Object)} does for one file. Nothing is written.
+	 *
+	 * <pre>{@code
+	 * Settings settings = configura.merge(List.of(shared.resolve("settings"), tenant.resolve("settings")), new Settings());
+	 * }</pre>
+	 *
+	 * @param files files from the lowest to the highest; a missing one is skipped
+	 * @param value model whose values fill in what no file has
+	 * @param <T>   model type
+	 * @return what the files say together, completed by the value
+	 * @throws ConfigException when a file cannot be read or the result does not fit the model
+	 */
+	@SuppressWarnings("unchecked")
+	public <T> @NotNull T merge(@NotNull List<Path> files, @NotNull T value) {
+		Class<T> type = (Class<T>) value.getClass();
+		ObjectNode merged = mergeEngine.mergeDefaults(readNode(files), value, type, null);
+
+		return bind(merged, type, "Failed to bind the merged configs " + files + " to " + type.getName());
 	}
 
 	public <T> T update(String file, Class<T> type) {
@@ -211,7 +236,7 @@ public final class Configura {
 	public <T> T update(Path path, Class<T> type) {
 		T empty = instantiate(type);
 		Path target = resolve(path);
-		JsonNode existing = existingResolvedTree(target, type);
+		JsonNode existing = existingResolvedTree(target);
 		TrackedDefaults tracked = tracksDefaults ? TrackedDefaultsFile.read(target) : null;
 
 		ObjectNode merged = mergeEngine.mergeDefaults(existing, empty, type, tracked);
@@ -229,6 +254,21 @@ public final class Configura {
 
 	public JsonNode readNode(Path path) {
 		return reader.readNode(path);
+	}
+
+	/**
+	 * Reads several files as the one document they say together, combined as
+	 * {@link #merge(List, Object)} combines them.
+	 *
+	 * @param files files from the lowest to the highest; a missing one is skipped
+	 * @return combined document, empty when there is none of the files
+	 * @throws ConfigException when a file cannot be read
+	 */
+	public @NotNull JsonNode readNode(@NotNull List<Path> files) {
+		LayeredDocument layers = new LayeredDocument(mapper.createObjectNode());
+		for (Path file : files) layers.add(existingResolvedTree(file));
+
+		return layers.document();
 	}
 
 	public JsonNode readNode(byte[] bytes) {
@@ -376,7 +416,7 @@ public final class Configura {
 
 
 
-	private <T> JsonNode existingResolvedTree(Path path, Class<T> type) {
+	private JsonNode existingResolvedTree(Path path) {
 		Path target = resolve(path);
 		if (!Files.exists(target))
 			return mapper.createObjectNode();

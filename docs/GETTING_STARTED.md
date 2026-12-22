@@ -85,6 +85,7 @@ Paths may be given with or without the extension; without one, the instance's ex
 | `update(path, Settings.class)` | Reads the file, fills in missing defaults, binds, writes the file back. With `trackDefaults()`, also moves values nobody changed to the current defaults. Use this at startup. |
 | `read(path, Settings.class)` | Binds the file as it is. No defaults, nothing written. Also takes `byte[]` or an `InputStream`. |
 | `merge(path, settings)` | Reads the file and fills in what it lacks from the given object; returns the bound result, writes nothing. |
+| `merge(paths, settings)` | The same for several files, [a later one over the earlier ones](MERGE.md#lay-files-over-each-other). |
 | `save(path, settings)` | Writes the given object, completed by the model's defaults. |
 | `write(path, settings)` | Writes the given object exactly. |
 | `writeBytes(settings)` | Serializes the object without touching a file. |
