@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # Minor and patch updates arrive together in one pull request; every major update gets one of its own.
   - package-ecosystem: "gradle"
     directory: "/"
     schedule:
@@ -9,6 +10,11 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
+    groups:
+      gradle-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -19,3 +25,8 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
