@@ -1,21 +1,18 @@
 ---
-version: 3.0.0
+version: 3.1.0
 ---
 
-# Configura 3.0.0 - Tracked Defaults and Java Modules
+# Configura 3.1.0 - Misspelled Names and Layered Files
 
-Configuration files can now follow new defaults: with `trackDefaults()`, a value nobody changed takes the
-default of the new release, and every value a user edited stays as written. Immutable models, such as records
-downgraded to an older Java, are read through their constructor, and every jar is a Java module of its own, so
-Configura loads on the module path.
+An application can now refuse a configuration file with a name its model does not know: with
+`UnknownFieldPolicy.REJECT`, `read`, `update` and `merge` name every such place, such as `keep.player`, and leave
+the file as it was. Several files can be merged into one model, such as shared settings with one tenant's own over
+them, and a field can be renamed without losing what users wrote under its old name.
 
 ## Upgrading
 
-- `ConfiguraFeature` moved from `me.whereareiam.configura` to `me.whereareiam.configura.feature`.
-  Change the import of every feature you wrote:
-  `import me.whereareiam.configura.feature.ConfiguraFeature;`.
-- Every jar is a named Java module (`Automatic-Module-Name`) and no two jars share a package, so
-  Configura loads on the module path, for example as game libraries on NeoForge. The names are
-  `me.whereareiam.configura`, `me.whereareiam.configura.api`, `me.whereareiam.configura.common` and
-  `me.whereareiam.configura.feature.<feature>` with `.api` for a feature's API, such as
-  `me.whereareiam.configura.feature.comment.api`.
+- No code has to change, and unknown names are still dropped unless you set `REJECT`.
+- `update` now keeps a value written under a Jackson `@JsonAlias` and writes it back under the field's own name.
+  Before, it replaced the value with the default. When a file has both names, the field's own name wins and the
+  alias is removed from the file.
+- `read` follows the same order. Before, the name that stood last in the file won.
