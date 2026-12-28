@@ -6,8 +6,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import me.whereareiam.configura.common.merge.defaults.DefaultsProviderRegistry;
 import me.whereareiam.configura.common.merge.defaults.ModelDefaults;
 import me.whereareiam.configura.common.merge.track.TrackedDefaults;
-import me.whereareiam.configura.common.model.ModelSection;
 import me.whereareiam.configura.common.model.Models;
+import me.whereareiam.configura.common.model.SectionMatch;
 import me.whereareiam.configura.document.DocumentTypeContext;
 import me.whereareiam.configura.merge.MergeBehavior;
 import me.whereareiam.configura.type.PrimitiveDefaultPolicy;
@@ -81,10 +81,13 @@ public final class MergeEngine {
 		boolean keepsUnknown = behavior.getUnknownFieldPolicy() != UnknownFieldPolicy.DROP || TreeMerge.keepsUnknown(type);
 
 		ObjectNode defaults = modelDefaults.of(model, type, policy);
-		JsonNode current = source == null || source.isEmpty() ? defaults : source;
-		ModelSection root = models.section(models.type(type), new DocumentTypeContext(current, null, null, null, null, null));
+		SectionMatch root = models.match(models.type(type), rootContext(source), rootContext(defaults));
 
 		return new TreeMerge(mapper, models, modelDefaults, policy, tracked)
-				.object(source, defaults, root, keepsUnknown, tracked == null ? null : "");
+				.section(source, defaults, root, keepsUnknown, tracked == null ? null : "");
+	}
+
+	private static DocumentTypeContext rootContext(@Nullable JsonNode root) {
+		return new DocumentTypeContext(root, null, null, null, null, null);
 	}
 }

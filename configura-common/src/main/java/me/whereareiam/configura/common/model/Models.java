@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.AnnotationIntrospector;
 import com.fasterxml.jackson.databind.DeserializationConfig;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.deser.DefaultDeserializationContext;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +52,55 @@ public final class Models {
 		Class<?> resolved = documents.resolveType(raw, context);
 
 		return new ModelSection(this, declared, resolved == raw ? declared : type(resolved), documents.ownKeys(raw));
+	}
+
+	/**
+	 * Finds out what a section is bound to and whether the model's default there is of the same type.
+	 * A section that is missing, empty, or of a base type nothing can be made of chooses no type, so
+	 * it has the one of the default.
+	 *
+	 * @param declared type the model declares
+	 * @param written  where the section is in the file, without a node when the file lacks it
+	 * @param supplied where the section is in the defaults, without a node when they lack it
+	 * @return the section beside its default
+	 */
+	public @NotNull SectionMatch match(
+			@NotNull JavaType declared,
+			@NotNull DocumentTypeContext written,
+			@NotNull DocumentTypeContext supplied
+	) {
+		JavaType defaultType = section(declared, supplied).type();
+		JsonNode node = written.getCurrentNode();
+		if (node != null && !(node.isObject() && node.isEmpty())) {
+			ModelSection section = section(declared, written);
+			if (!section.type().isAbstract()) return new SectionMatch(section, defaultType);
+		}
+
+		DocumentTypeContext completed = new DocumentTypeContext(
+				supplied.getCurrentNode(),
+				written.getParentNode(),
+				written.getField(),
+				written.getFieldName(),
+				written.getMapKey(),
+				written.getKeyedListEntryKey()
+		);
+
+		return new SectionMatch(section(declared, completed), defaultType);
+	}
+
+	/**
+	 * Returns the declared type of what a type has under a key.
+	 *
+	 * @param owner type of a section or map
+	 * @param key   own name of a property, or key of a map
+	 * @return type of the property or of the map's values, or {@link Object} when nothing is known of the key
+	 */
+	public @NotNull JavaType declaredType(@NotNull JavaType owner, @NotNull String key) {
+		if (owner.isMapLikeType()) return owner.getContentType();
+
+		ModelProperty property = names(owner).property(key);
+
+		return property == null ? type(Object.class) : property.type();
 	}
 
 	/**

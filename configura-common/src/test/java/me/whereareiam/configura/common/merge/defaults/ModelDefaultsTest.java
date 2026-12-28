@@ -74,7 +74,7 @@ class ModelDefaultsTest {
 		providers.registerProvider(RetryDefaults.class);
 		providers.registerProvider(BackoffDefaults.class);
 
-		ObjectNode node = defaults.ofType(models.type(Backoff.class), PrimitiveDefaultPolicy.AS_MISSING, null);
+		ObjectNode node = defaults.ofType(models.type(Backoff.class), PrimitiveDefaultPolicy.AS_MISSING);
 
 		assertEquals(7, node.path("attempts").asInt());
 		assertTrue(node.path("enabled").asBoolean());
@@ -82,8 +82,8 @@ class ModelDefaultsTest {
 
 	@Test
 	void hasNoDefaultsForTypesThatAreNotModels() {
-		assertNull(defaults.ofType(models.type(String.class), PrimitiveDefaultPolicy.AS_MISSING, null));
-		assertNull(defaults.ofType(models.type(List.class), PrimitiveDefaultPolicy.AS_MISSING, null));
+		assertNull(defaults.ofType(models.type(String.class), PrimitiveDefaultPolicy.AS_MISSING));
+		assertNull(defaults.ofType(models.type(List.class), PrimitiveDefaultPolicy.AS_MISSING));
 	}
 
 	public static class Settings {

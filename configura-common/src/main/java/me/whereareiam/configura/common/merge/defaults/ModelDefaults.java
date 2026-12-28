@@ -8,12 +8,14 @@ import lombok.RequiredArgsConstructor;
 import me.whereareiam.configura.common.model.ModelNames;
 import me.whereareiam.configura.common.model.ModelProperty;
 import me.whereareiam.configura.common.model.Models;
+import me.whereareiam.configura.common.model.SectionMatch;
 import me.whereareiam.configura.document.DocumentTypeContext;
 import me.whereareiam.configura.merge.defaults.DefaultsProvider;
 import me.whereareiam.configura.type.PrimitiveDefaultPolicy;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,7 +44,7 @@ public final class ModelDefaults {
 	public @NotNull ObjectNode of(@NotNull Object model, @NotNull Class<?> type, @NotNull PrimitiveDefaultPolicy policy) {
 		JavaType effectiveType = models.section(models.type(type), null).type();
 		ObjectNode node = mapper.valueToTree(model) instanceof ObjectNode object ? object : mapper.createObjectNode();
-		if (provided(effectiveType.getRawClass()) instanceof ObjectNode provided) fill(node, provided, effectiveType, policy, null);
+		if (provided(effectiveType.getRawClass()) instanceof ObjectNode provided) fill(node, provided, effectiveType, policy);
 
 		completeSections(node, effectiveType, policy);
 
@@ -51,18 +53,18 @@ public final class ModelDefaults {
 
 	/**
 	 * Returns the defaults of a model type, or null when the type is not a model or has none.
+	 *
+	 * @param type   type a section is bound to, after a feature chose it
+	 * @param policy whether zeros and falses count as set where two defaults meet
+	 * @return defaults, or null
 	 */
-	public @Nullable ObjectNode ofType(
-			@NotNull JavaType type,
-			@NotNull PrimitiveDefaultPolicy policy,
-			@Nullable DocumentTypeContext context
-	) {
-		JavaType effectiveType = models.section(type, context).type();
-		if (!isModel(effectiveType.getRawClass()) || !hasDefaults(effectiveType)) return null;
+	public @Nullable ObjectNode ofType(@NotNull JavaType type, @NotNull PrimitiveDefaultPolicy policy) {
+		Class<?> raw = type.getRawClass();
+		if (!isModel(raw) || !hasDefaults(type)) return null;
 
-		ObjectNode node = provided(effectiveType.getRawClass()) instanceof ObjectNode provided ? provided : constructed(effectiveType.getRawClass());
+		ObjectNode node = provided(raw) instanceof ObjectNode provided ? provided : constructed(raw);
 		removeNulls(node);
-		completeSections(node, effectiveType, policy);
+		completeSections(node, type, policy);
 
 		return node.isEmpty() ? null : node;
 	}
@@ -80,41 +82,43 @@ public final class ModelDefaults {
 			JsonNode existing = node.get(key);
 			DocumentTypeContext context = new DocumentTypeContext(existing, node, property.field(), key, null, null);
 			JavaType sectionType = models.section(property.type(), context).type();
-			ObjectNode section = ofType(sectionType, policy, context);
+			ObjectNode section = ofType(sectionType, policy);
 			if (section == null) continue;
 
 			ObjectNode unwrapped = names.unwrap(property, section);
-			if (unwrapped != null) fill(node, unwrapped, type, policy, node);
+			if (unwrapped != null) fill(node, unwrapped, type, policy);
 			else if (isMissing(existing, policy)) node.set(key, section);
-			else if (existing.isObject()) fill((ObjectNode) existing, section, sectionType, policy, node);
+			else if (existing.isObject()) fill((ObjectNode) existing, section, sectionType, policy);
 		}
 	}
 
-	/** Copies defaults into a document wherever it has nothing, descending into sections both have. */
-	private void fill(
-			ObjectNode target,
-			ObjectNode defaults,
-			JavaType type,
-			PrimitiveDefaultPolicy policy,
-			@Nullable ObjectNode parent
-	) {
+	/**
+	 * Copies defaults into a document wherever it has nothing, descending into sections both have. A
+	 * section of another type than its default takes the defaults of its own type instead.
+	 */
+	private void fill(ObjectNode target, ObjectNode defaults, JavaType type, PrimitiveDefaultPolicy policy) {
 		for (Map.Entry<String, JsonNode> entry : defaults.properties()) {
 			String key = entry.getKey();
 			JsonNode existing = target.get(key);
-			JsonNode value = entry.getValue();
 			if (isMissing(existing, policy)) {
-				target.set(key, value.deepCopy());
+				target.set(key, entry.getValue().deepCopy());
 				continue;
 			}
 
-			if (!existing.isObject() || !value.isObject()) continue;
+			if (!(existing instanceof ObjectNode section) || !(entry.getValue() instanceof ObjectNode value)) continue;
 
 			ModelProperty property = models.names(type).property(key);
-			JavaType childType = property == null ? models.type(Object.class) : property.valueType();
-			if (parent != null && property != null)
-				childType = models.section(childType, new DocumentTypeContext(existing, parent, property.field(), key, null, null)).type();
+			Field field = property == null ? null : property.field();
+			String mapKey = type.isMapLikeType() ? key : null;
+			SectionMatch match = models.match(
+					models.declaredType(type, key),
+					new DocumentTypeContext(section, target, field, key, mapKey, null),
+					new DocumentTypeContext(value, defaults, field, key, mapKey, null)
+			);
 
-			fill((ObjectNode) existing, (ObjectNode) value, childType, policy, parent == null ? null : target);
+			JavaType sectionType = match.section().type();
+			ObjectNode fitting = match.fits() ? value : ofType(sectionType, policy);
+			if (fitting != null) fill(section, fitting, sectionType, policy);
 		}
 	}
 

@@ -13,11 +13,13 @@ import me.whereareiam.configura.common.model.ModelNames;
 import me.whereareiam.configura.common.model.ModelProperty;
 import me.whereareiam.configura.common.model.ModelSection;
 import me.whereareiam.configura.common.model.Models;
+import me.whereareiam.configura.common.model.SectionMatch;
 import me.whereareiam.configura.document.DocumentTypeContext;
 import me.whereareiam.configura.exception.ConfigException;
 import me.whereareiam.configura.type.PrimitiveDefaultPolicy;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -30,9 +32,10 @@ import java.util.Set;
  * With {@link TrackedDefaults}, a value that is still the default the previous write put there is
  * not the user's: it is replaced by the current default. Every default the merge meets is recorded
  * for the next write. Fields kept as written are never tracked, and neither are the entries of a
- * map or keyed list that the defaults do not have. A section never changes its type by following:
- * when a followed value, such as a discriminator, would make the section another type than the one
- * it was merged as, the section is merged again without following.
+ * map or keyed list that the defaults do not have.
+ * <p>
+ * A section whose type is not that of its default is completed by the defaults of its own type. It
+ * therefore never changes its type, neither by what is filled in nor by following.
  */
 @RequiredArgsConstructor
 final class TreeMerge {
@@ -43,6 +46,49 @@ final class TreeMerge {
 	private final @Nullable TrackedDefaults tracked;
 
 	/**
+	 * Merges a section with the model's default there, or with the defaults of its own type when that
+	 * default is of another.
+	 *
+	 * @param source       what the file has, if anything
+	 * @param modelDefault what the model has there, if anything
+	 * @param match        what the section is bound to, beside the type of the default
+	 * @param keepsUnknown whether keys the model does not know are kept
+	 * @param path         JSON Pointer of the section for tracking, or null when it is not tracked
+	 */
+	ObjectNode section(
+			@Nullable JsonNode source,
+			@Nullable JsonNode modelDefault,
+			SectionMatch match,
+			boolean keepsUnknown,
+			@Nullable String path
+	) {
+		JsonNode defaults = match.fits() ? modelDefault : modelDefaults.ofType(match.section().type(), defaultsPolicy);
+
+		return completed(source, defaults, match, keepsUnknown, path);
+	}
+
+	/**
+	 * Completes a section with defaults of its type. When the model's default is of another type, the
+	 * values inside follow only if the user chose the section's type: otherwise the section is a
+	 * default of an earlier release, which stays as it is.
+	 */
+	private ObjectNode completed(
+			@Nullable JsonNode source,
+			@Nullable JsonNode defaults,
+			SectionMatch match,
+			boolean keepsUnknown,
+			@Nullable String path
+	) {
+		ModelSection section = match.section();
+		if (!tracks(path) || !match.isChosen()) return object(source, defaults, section, keepsUnknown, path);
+
+		boolean follows = match.fits() || tracked.typeChanged(path, section.type().getRawClass());
+		tracked.recordType(path, match.defaultType().getRawClass());
+
+		return (follows ? this : withoutFollowing()).object(source, defaults, section, keepsUnknown, path);
+	}
+
+	/**
 	 * Merges two objects bound to a model type.
 	 *
 	 * @param source       what the file has, if anything
@@ -51,7 +97,7 @@ final class TreeMerge {
 	 * @param keepsUnknown whether keys the model does not know are kept
 	 * @param path         JSON Pointer of the object for tracking, or null when it is not tracked
 	 */
-	ObjectNode object(
+	private ObjectNode object(
 			@Nullable JsonNode source,
 			@Nullable JsonNode defaults,
 			ModelSection section,
@@ -77,33 +123,44 @@ final class TreeMerge {
 				continue;
 			}
 
-			if (defaultValue == null) {
+			SectionMatch match = match(section, property, key, sourceValue, defaultValue, current, defaultObject);
+			boolean hasOwnDefaults = sourceValue != null && sourceValue.isObject() && !match.fits();
+			if (defaultValue == null && !hasOwnDefaults) {
 				if (keepsUnknown || section.reads(key)) result.set(key, sourceValue.deepCopy());
 				continue;
 			}
 
-			DocumentTypeContext context = new DocumentTypeContext(
-					sourceValue != null ? sourceValue : defaultValue,
-					current,
-					property == null ? null : property.field(),
-					key,
-					null,
-					null
-			);
-			JavaType declaredType = property == null ? models.type(Object.class) : property.valueType();
-			ModelSection value = models.section(declaredType, context);
-			boolean valueKeepsUnknown = keepsUnknown || keepsUnknown(property) || keepsUnknown(value.type().getRawClass());
-
-			FieldRule rule = FieldRule.of(property);
+			boolean valueKeepsUnknown = keepsUnknown || keepsUnknown(property) || keepsUnknown(match.section().type().getRawClass());
 			String valuePath = path == null ? null : TrackedDefaults.child(path, key);
-			JsonNode merged = field(rule, property, sourceValue, defaultValue, value, valueKeepsUnknown, valuePath);
-			if (sourceValue != null && !rule.isMap() && !rule.isKeyedList() && changesType(merged, value, context))
-				merged = withoutFollowing().field(rule, property, sourceValue, defaultValue, value, valueKeepsUnknown, valuePath);
-
+			JsonNode merged = field(FieldRule.of(property), property, sourceValue, defaultValue, match, valueKeepsUnknown, valuePath);
 			if (merged != null && !merged.isNull()) result.set(key, merged);
 		}
 
 		return result;
+	}
+
+	/** A collection, or a value its property reads itself, is not a section whose type could differ from the default's. */
+	private SectionMatch match(
+			ModelSection owner,
+			@Nullable ModelProperty property,
+			String key,
+			@Nullable JsonNode source,
+			@Nullable JsonNode defaults,
+			ObjectNode sourceParent,
+			ObjectNode defaultParent
+	) {
+		Field field = property == null ? null : property.field();
+		JavaType declared = property == null ? models.declaredType(owner.type(), key) : property.valueType();
+		if (property != null && (property.type().isContainerType() || property.readsValueItself())) {
+			DocumentTypeContext whole = new DocumentTypeContext(source == null ? defaults : source, sourceParent, field, key, null, null);
+			return models.match(declared, whole, whole);
+		}
+
+		return models.match(
+				declared,
+				new DocumentTypeContext(source, sourceParent, field, key, null, null),
+				new DocumentTypeContext(defaults, defaultParent, field, key, null, null)
+		);
 	}
 
 	static boolean keepsUnknown(@Nullable Class<?> type) {
@@ -118,35 +175,37 @@ final class TreeMerge {
 			FieldRule rule,
 			@Nullable ModelProperty property,
 			@Nullable JsonNode source,
-			JsonNode defaults,
-			ModelSection section,
+			@Nullable JsonNode defaults,
+			SectionMatch match,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
 		if (source == null && !rule.addsDefaultWhenAbsent()) return null;
 		if (source != null && !rule.fillsMissing()) return source.deepCopy();
 
-		if (rule.isMap()) return map(rule, property, source, defaults, section, keepsUnknown, path);
-		if (rule.isKeyedList()) return keyedList(rule, property, source, defaults, section, keepsUnknown, path);
-		if (source == null) return added(rule, property, defaults, section, keepsUnknown, path);
-		if (source.isObject() && defaults.isObject()) return object(source, defaults, section, keepsUnknown, path);
+		if (rule.isMap()) return map(rule, property, source, defaults, match, keepsUnknown, path);
+		if (rule.isKeyedList()) return keyedList(rule, property, source, defaults, match, keepsUnknown, path);
+		if (source == null) return added(rule, property, defaults, match, keepsUnknown, path);
+		if (source.isObject() && (!match.fits() || defaults.isObject())) return section(source, defaults, match, keepsUnknown, path);
 
 		return value(source, defaults, path);
 	}
 
 	/**
 	 * Adds a default the file lacks as it is. When tracked, the default is also merged with itself,
-	 * only to record its values at the paths the next merge will look them up by.
+	 * only to record its values at the paths the next merge will look them up by. In a file whose
+	 * section is of another type there, the defaults of that type are added instead.
 	 */
 	private JsonNode added(
 			FieldRule rule,
 			@Nullable ModelProperty property,
 			JsonNode defaults,
-			ModelSection section,
+			SectionMatch match,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
-		if (tracks(path)) field(rule, property, defaults, defaults, section, keepsUnknown, path);
+		if (defaults.isObject() && !match.fits()) return section(null, defaults, match, keepsUnknown, path);
+		if (tracks(path)) field(rule, property, defaults, defaults, match, keepsUnknown, path);
 
 		return defaults.deepCopy();
 	}
@@ -168,26 +227,6 @@ final class TreeMerge {
 		return tracked != null && path != null;
 	}
 
-	/** Tells whether following made a merged section resolve to another type than it was merged as. */
-	private boolean changesType(
-			@Nullable JsonNode merged,
-			ModelSection mergedAs,
-			DocumentTypeContext context
-	) {
-		if (tracked == null || !tracked.follows() || merged == null || !merged.isObject()) return false;
-
-		DocumentTypeContext result = new DocumentTypeContext(
-				merged,
-				context.getParentNode(),
-				context.getField(),
-				context.getFieldName(),
-				context.getMapKey(),
-				context.getKeyedListEntryKey()
-		);
-
-		return !models.section(mergedAs.declaredType(), result).type().equals(mergedAs.type());
-	}
-
 	/** Merges like this one, recording defaults without letting any value follow them. */
 	private TreeMerge withoutFollowing() {
 		return new TreeMerge(mapper, models, modelDefaults, defaultsPolicy, tracked.recordingOnly());
@@ -198,7 +237,7 @@ final class TreeMerge {
 			ModelProperty property,
 			@Nullable JsonNode source,
 			JsonNode defaults,
-			ModelSection section,
+			SectionMatch match,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
@@ -212,7 +251,7 @@ final class TreeMerge {
 		defaults.properties().forEach(entry -> defaultEntries.put(entry.getKey(), entry.getValue()));
 
 		ObjectNode result = mapper.createObjectNode();
-		entries(rule, property, sourceEntries, defaultEntries, source == null, section.declaredType(), keepsUnknown, false, path)
+		entries(rule, property, sourceEntries, defaultEntries, source == null, match.section().declaredType(), keepsUnknown, false, path)
 				.forEach(result::set);
 
 		return result;
@@ -223,7 +262,7 @@ final class TreeMerge {
 			ModelProperty property,
 			@Nullable JsonNode source,
 			JsonNode defaults,
-			ModelSection section,
+			SectionMatch match,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
@@ -234,7 +273,7 @@ final class TreeMerge {
 		Map<String, JsonNode> defaultEntries = index(rule, property, defaults, "default");
 
 		ArrayNode result = mapper.createArrayNode();
-		entries(rule, property, sourceEntries, defaultEntries, source == null, section.declaredType(), keepsUnknown, true, path)
+		entries(rule, property, sourceEntries, defaultEntries, source == null, match.section().declaredType(), keepsUnknown, true, path)
 				.values()
 				.forEach(result::add);
 
@@ -291,29 +330,26 @@ final class TreeMerge {
 			boolean list,
 			@Nullable String path
 	) {
-		DocumentTypeContext context = new DocumentTypeContext(
-				source != null ? source : keyedDefault,
-				null,
-				property.field(),
-				property.javaName(),
-				list ? null : key,
-				list ? key : null
+		SectionMatch match = models.match(
+				declaredType,
+				entryContext(property, key, source, list),
+				entryContext(property, key, keyedDefault, list)
 		);
-		ModelSection section = models.section(declaredType, context);
-		JsonNode defaults = entryDefaults(modelDefaults.ofType(section.type(), defaultsPolicy, context), keyedDefault, section, keepsUnknown);
+		ModelSection section = match.section();
+		JsonNode typeDefaults = modelDefaults.ofType(section.type(), defaultsPolicy);
+		JsonNode defaults = entryDefaults(typeDefaults, match.fits() ? keyedDefault : null, section, keepsUnknown);
 
 		if (defaults == null) return source == null ? mapper.nullNode() : source.deepCopy();
 		if (list && !defaults.isObject())
 			throw new ConfigException("Field " + property + " is merged by key, so its entries must be objects");
 
-		if (defaults.isObject()) {
-			JsonNode merged = object(source, defaults, section, keepsUnknown, path);
-			if (source == null || !changesType(merged, section, context)) return merged;
-
-			return withoutFollowing().object(source, defaults, section, keepsUnknown, path);
-		}
+		if (defaults.isObject()) return completed(source, defaults, match, keepsUnknown, path);
 
 		return value(source == null || source.isNull() ? defaults : source, defaults, path);
+	}
+
+	private static DocumentTypeContext entryContext(ModelProperty property, String key, @Nullable JsonNode entry, boolean list) {
+		return new DocumentTypeContext(entry, null, property.field(), property.javaName(), list ? null : key, list ? key : null);
 	}
 
 	/** Lays the default entry of a key over the defaults every entry of that type has. */

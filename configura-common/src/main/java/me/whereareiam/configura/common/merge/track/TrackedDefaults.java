@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import me.whereareiam.configura.exception.ConfigException;
 import org.jetbrains.annotations.NotNull;
 
@@ -69,12 +70,28 @@ public final class TrackedDefaults {
 	}
 
 	/**
-	 * Tells whether values can follow new defaults through this instance.
+	 * Tells whether a section has its type from the user: the previous write had a default of another
+	 * type there. Without a record of it, the section may as well be an earlier default.
 	 *
-	 * @return false for a {@link #recordingOnly()} view or without history
+	 * @param path JSON Pointer of the section
+	 * @param type type the section has in the document
+	 * @return true when the type is known not to be that of the previous default
 	 */
-	public boolean follows() {
-		return !previous.isEmpty();
+	public boolean typeChanged(@NotNull String path, @NotNull Class<?> type) {
+		String fingerprint = previous.get(path);
+
+		return fingerprint != null && !fingerprint.equals(fingerprint(TextNode.valueOf(type.getName())));
+	}
+
+	/**
+	 * Remembers the type of a section's default for the current write. A section has no value of its
+	 * own to remember, only those inside, so its path is free for that.
+	 *
+	 * @param path JSON Pointer of the section
+	 * @param type type of its default
+	 */
+	public void recordType(@NotNull String path, @NotNull Class<?> type) {
+		record(path, TextNode.valueOf(type.getName()));
 	}
 
 	/**
