@@ -114,7 +114,8 @@ public class Providers {
 Each entry of a map or keyed list is completed from the default entry with the same key and from the
 defaults of the entry's type, so an entry the user adds on their own still gets its type's defaults.
 
-A key an `@JsonAnySetter` takes is read, so it is kept. Nothing is dropped from a value with a deserializer
+A key an `@JsonAnySetter` takes is read, so it is kept. So is one a feature reads, such as the discriminator
+of a [polymorphic](features/POLYMORPHIC.md#the-discriminator-in-the-file) section, whether or not the model has a field for it. Nothing is dropped from a value with a deserializer
 of its own, or read through Jackson's `@JsonTypeInfo`, since only the deserializer knows its names.
 
 `@PreserveUnknownFields` on a class or a field keeps keys the model does not know, below that point.

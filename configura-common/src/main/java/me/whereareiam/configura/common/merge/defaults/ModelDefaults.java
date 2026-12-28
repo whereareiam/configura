@@ -40,7 +40,7 @@ public final class ModelDefaults {
 	 * defaults of its sections.
 	 */
 	public @NotNull ObjectNode of(@NotNull Object model, @NotNull Class<?> type, @NotNull PrimitiveDefaultPolicy policy) {
-		JavaType effectiveType = models.resolve(models.type(type), null);
+		JavaType effectiveType = models.section(models.type(type), null).type();
 		ObjectNode node = mapper.valueToTree(model) instanceof ObjectNode object ? object : mapper.createObjectNode();
 		if (provided(effectiveType.getRawClass()) instanceof ObjectNode provided) fill(node, provided, effectiveType, policy, null);
 
@@ -57,7 +57,7 @@ public final class ModelDefaults {
 			@NotNull PrimitiveDefaultPolicy policy,
 			@Nullable DocumentTypeContext context
 	) {
-		JavaType effectiveType = models.resolve(type, context);
+		JavaType effectiveType = models.section(type, context).type();
 		if (!isModel(effectiveType.getRawClass()) || !hasDefaults(effectiveType)) return null;
 
 		ObjectNode node = provided(effectiveType.getRawClass()) instanceof ObjectNode provided ? provided : constructed(effectiveType.getRawClass());
@@ -79,7 +79,7 @@ public final class ModelDefaults {
 			String key = property.name();
 			JsonNode existing = node.get(key);
 			DocumentTypeContext context = new DocumentTypeContext(existing, node, property.field(), key, null, null);
-			JavaType sectionType = models.resolve(property.type(), context);
+			JavaType sectionType = models.section(property.type(), context).type();
 			ObjectNode section = ofType(sectionType, policy, context);
 			if (section == null) continue;
 
@@ -112,7 +112,7 @@ public final class ModelDefaults {
 			ModelProperty property = models.names(type).property(key);
 			JavaType childType = property == null ? models.type(Object.class) : property.valueType();
 			if (parent != null && property != null)
-				childType = models.resolve(childType, new DocumentTypeContext(existing, parent, property.field(), key, null, null));
+				childType = models.section(childType, new DocumentTypeContext(existing, parent, property.field(), key, null, null)).type();
 
 			fill((ObjectNode) existing, (ObjectNode) value, childType, policy, parent == null ? null : target);
 		}

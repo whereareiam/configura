@@ -20,7 +20,8 @@ public interface DocumentTypeResolver {
 
 	/**
 	 * Returns the keys this resolver reads itself in a section of the declared type, such as one that
-	 * names the subtype. No model has to have a field for them, so
+	 * names the subtype. No model has to have a field for them:
+	 * {@code update} and {@code merge} keep them, and
 	 * {@link me.whereareiam.configura.type.UnknownFieldPolicy#REJECT} accepts them there.
 	 *
 	 * @param declaredType declared document type

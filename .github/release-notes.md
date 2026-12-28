@@ -21,3 +21,5 @@ them, and a field can be renamed without losing what users wrote under its old n
 - `update` no longer writes a second section Jackson never reads, such as `server:` for an unwrapped `server`. It
   removes one that 3.0.0 wrote; with `REJECT`, delete it from the file first.
 - `update` drops the key of a `@JsonIgnore` field, which the model never reads.
+- `update` and `merge` keep the discriminator of a polymorphic section when its subtype has no field for it, and
+  write the discriminator of a default that does not set one.

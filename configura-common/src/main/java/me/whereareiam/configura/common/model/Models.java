@@ -40,16 +40,17 @@ public final class Models {
 	}
 
 	/**
-	 * Returns the type a section is bound to, which a feature may make a more specific one.
+	 * Returns what a section is bound to, whose type a feature may make a more specific one.
 	 *
 	 * @param declared type the model declares
 	 * @param context  where the section is, or null for the root
-	 * @return the declared type, with its type arguments, unless a feature chose another
+	 * @return the section's types and what is read in it
 	 */
-	public @NotNull JavaType resolve(@NotNull JavaType declared, @Nullable DocumentTypeContext context) {
-		Class<?> resolved = documents.resolveType(declared.getRawClass(), context);
+	public @NotNull ModelSection section(@NotNull JavaType declared, @Nullable DocumentTypeContext context) {
+		Class<?> raw = declared.getRawClass();
+		Class<?> resolved = documents.resolveType(raw, context);
 
-		return resolved == declared.getRawClass() ? declared : type(resolved);
+		return new ModelSection(this, declared, resolved == raw ? declared : type(resolved), documents.ownKeys(raw));
 	}
 
 	/**

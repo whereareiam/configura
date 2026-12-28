@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.BeanDescription;
 import com.fasterxml.jackson.databind.BeanProperty;
 import com.fasterxml.jackson.databind.DeserializationConfig;
 import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -27,6 +28,7 @@ import me.whereareiam.configura.exception.ConfigException;
 import me.whereareiam.configura.feature.polymorphic.DefaultPolymorphicRegistry;
 import me.whereareiam.configura.feature.polymorphic.PolymorphicTypeResolver;
 import me.whereareiam.configura.feature.polymorphic.api.model.PolymorphicDefinition;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.lang.reflect.Modifier;
@@ -63,20 +65,25 @@ public final class PolymorphicSerializationModule extends SimpleModule {
 		context.addBeanSerializerModifier(new BeanSerializerModifier() {
 			@Override
 			public JsonSerializer<?> modifySerializer(SerializationConfig config, BeanDescription beanDesc, JsonSerializer<?> serializer) {
-				PolymorphicDefinition definition = resolver.definition(beanDesc.getBeanClass());
-				if (definition == null) return serializer;
+				if (!resolver.hasPolymorphicBase(beanDesc.getBeanClass())) return serializer;
 
-				return new PolymorphicSerializer(serializer, definition);
+				return new PolymorphicSerializer(serializer, resolver.definition(beanDesc.getBeanClass()));
 			}
 		});
 	}
 
-	private static String inferDiscriminatorValue(PolymorphicDefinition info, Object value) {
+	/** Returns the value of the mapping closest to the type, since a base type may be a target beside its subtypes. */
+	private static @Nullable String inferDiscriminatorValue(PolymorphicDefinition info, Object value) {
+		Map.Entry<String, Class<?>> closest = null;
 		for (Map.Entry<String, Class<?>> entry : info.getMappings().entrySet()) {
-			if (entry.getValue().isAssignableFrom(value.getClass()))
-				return entry.getKey();
+			Class<?> target = entry.getValue();
+			if (!target.isAssignableFrom(value.getClass())) continue;
+
+			boolean closer = closest == null || target != closest.getValue() && closest.getValue().isAssignableFrom(target);
+			if (closer) closest = entry;
 		}
-		return null;
+
+		return closest == null ? null : closest.getKey();
 	}
 
 	private final class PolymorphicDeserializer extends DelegatingDeserializer {
@@ -140,24 +147,33 @@ public final class PolymorphicSerializationModule extends SimpleModule {
 		}
 	}
 
-	private static final class PolymorphicSerializer extends JsonSerializer<Object> implements ContextualSerializer, ResolvableSerializer {
+	/**
+	 * Adds the discriminator of the type a value is declared as. That type is only known where the value
+	 * stands, so a subtype's serializer has no definition until it is made for a property.
+	 */
+	private final class PolymorphicSerializer extends JsonSerializer<Object> implements ContextualSerializer, ResolvableSerializer {
 		private final JsonSerializer<Object> delegate;
-		private final PolymorphicDefinition definition;
+		private final @Nullable PolymorphicDefinition definition;
 
 		@SuppressWarnings("unchecked")
-		private PolymorphicSerializer(JsonSerializer<?> delegate, PolymorphicDefinition definition) {
+		private PolymorphicSerializer(JsonSerializer<?> delegate, @Nullable PolymorphicDefinition definition) {
 			this.delegate = (JsonSerializer<Object>) delegate;
 			this.definition = definition;
 		}
 
 		@Override
 		public void serialize(Object value, JsonGenerator generator, SerializerProvider serializers) throws IOException {
+			String discriminator = definition == null ? null : definition.getDiscriminator();
+			if (discriminator == null || discriminator.isEmpty()) {
+				delegate.serialize(value, generator, serializers);
+				return;
+			}
+
 			TokenBuffer buffer = new TokenBuffer(generator.getCodec(), false);
 			delegate.serialize(value, buffer, serializers);
 			JsonNode node = buffer.asParser(generator.getCodec()).readValueAsTree();
 
-			String discriminator = definition.getDiscriminator();
-			if (discriminator != null && !discriminator.isEmpty() && node instanceof ObjectNode object && !object.has(discriminator)) {
+			if (node instanceof ObjectNode object && !object.hasNonNull(discriminator)) {
 				String inferred = inferDiscriminatorValue(definition, value);
 				if (inferred != null) object.put(discriminator, inferred);
 			}
@@ -166,15 +182,26 @@ public final class PolymorphicSerializationModule extends SimpleModule {
 
 		@Override
 		public JsonSerializer<?> createContextual(SerializerProvider provider, BeanProperty property) throws JsonMappingException {
-			if (!(delegate instanceof ContextualSerializer contextual)) return this;
+			PolymorphicDefinition declared = property == null ? null : resolver.definition(valueType(property.getType()));
+			PolymorphicDefinition effective = declared == null ? definition : declared;
+			JsonSerializer<?> contextualized = delegate instanceof ContextualSerializer contextual
+					? contextual.createContextual(provider, property)
+					: delegate;
 
-			JsonSerializer<?> contextualized = contextual.createContextual(provider, property);
-			return contextualized == delegate ? this : new PolymorphicSerializer(contextualized, definition);
+			return effective == null ? contextualized : new PolymorphicSerializer(contextualized, effective);
 		}
 
 		@Override
 		public void resolve(SerializerProvider provider) throws JsonMappingException {
 			if (delegate instanceof ResolvableSerializer resolvable) resolvable.resolve(provider);
+		}
+
+		/** Returns the type of the values a property holds, in however many lists and maps. */
+		private static Class<?> valueType(JavaType type) {
+			JavaType value = type;
+			while (value.getContentType() != null) value = value.getContentType();
+
+			return value.getRawClass();
 		}
 	}
 }

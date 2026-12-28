@@ -7,8 +7,8 @@ import me.whereareiam.configura.annotation.PreserveUnknownFields;
 import me.whereareiam.configura.annotation.merge.Merge;
 import me.whereareiam.configura.common.model.ModelNames;
 import me.whereareiam.configura.common.model.ModelProperty;
+import me.whereareiam.configura.common.model.ModelSection;
 import me.whereareiam.configura.common.model.Models;
-import me.whereareiam.configura.document.DocumentTypeResolver;
 import me.whereareiam.configura.exception.ConfigException;
 import me.whereareiam.configura.type.UnknownFieldPolicy;
 import org.jetbrains.annotations.NotNull;
@@ -35,24 +35,20 @@ import java.util.Set;
  */
 public final class DocumentNames {
 	private final Models models;
-	private final List<DocumentTypeResolver> typeResolvers;
 	private final Set<String> reservedKeys;
 	private final boolean rejects;
 
 	/**
-	 * @param models        model types and their names
-	 * @param typeResolvers resolvers of the registered features, which name the keys they read themselves
-	 * @param reservedKeys  top-level keys the registered features own
-	 * @param policy        what happens to names no model has
+	 * @param models       model types and their names
+	 * @param reservedKeys top-level keys the registered features own
+	 * @param policy       what happens to names no model has
 	 */
 	public DocumentNames(
 			@NotNull Models models,
-			@NotNull List<DocumentTypeResolver> typeResolvers,
 			@NotNull Set<String> reservedKeys,
 			@NotNull UnknownFieldPolicy policy
 	) {
 		this.models = models;
-		this.typeResolvers = List.copyOf(typeResolvers);
 		this.reservedKeys = Set.copyOf(reservedKeys);
 		this.rejects = policy == UnknownFieldPolicy.REJECT;
 	}
@@ -121,13 +117,12 @@ public final class DocumentNames {
 		if (!(node instanceof ObjectNode section)) return;
 
 		JsonNode whole = place.over(section);
-		Class<?> declared = declaredType.getRawClass();
-		JavaType resolved = models.resolve(declaredType, place.context(whole));
-		if (!models.tellsNames(resolved)) return;
+		ModelSection target = models.section(declaredType, place.context(whole));
+		if (!target.tellsNames()) return;
 
-		ModelNames model = models.names(resolved);
-		boolean open = place.open() || keepsUnknown(declared) || keepsUnknown(resolved.getRawClass());
-		Map<String, String> writtenNames = rename(section, model, declared, place, findings);
+		ModelNames model = target.names();
+		boolean open = place.open() || keepsUnknown(declaredType) || keepsUnknown(target.type());
+		Map<String, String> writtenNames = rename(section, target, place, findings);
 		writtenNames.forEach((name, written) -> {
 			ModelProperty property = model.property(name);
 			if (property != null) {
@@ -135,7 +130,7 @@ public final class DocumentNames {
 				return;
 			}
 
-			if (!open && !model.accepts(name) && !ownedByFeature(name, declared, place))
+			if (!open && !model.accepts(name) && !ownedByFeature(name, target, place))
 				findings.unknown().add(place.child(name));
 		});
 	}
@@ -147,16 +142,16 @@ public final class DocumentNames {
 	 */
 	private Map<String, String> rename(
 			ObjectNode section,
-			ModelNames model,
-			Class<?> declared,
+			ModelSection target,
 			DocumentPlace place,
 			Findings findings
 	) {
+		ModelNames model = target.names();
 		Map<String, String> writtenNames = new LinkedHashMap<>();
 		Map<String, JsonNode> values = new LinkedHashMap<>();
 		section.properties().forEach(entry -> {
 			String written = entry.getKey();
-			String name = ownedByFeature(written, declared, place) ? written : model.ownName(written);
+			String name = ownedByFeature(written, target, place) ? written : model.ownName(written);
 			String chosen = model.writtenName(section, name);
 			if (!name.equals(written) && !chosen.equals(written)) {
 				findings.repeated().add(place.child(written) + " (also written as " + chosen + ")");
@@ -177,10 +172,8 @@ public final class DocumentNames {
 		if (!property.readsValueItself()) value(node, property.type(), place, findings);
 	}
 
-	private boolean ownedByFeature(String name, Class<?> declaredType, DocumentPlace place) {
-		if (place.path().isEmpty() && reservedKeys.contains(name)) return true;
-
-		return typeResolvers.stream().anyMatch(resolver -> resolver.ownKeys(declaredType).contains(name));
+	private boolean ownedByFeature(String name, ModelSection target, DocumentPlace place) {
+		return target.ownsKey(name) || place.path().isEmpty() && reservedKeys.contains(name);
 	}
 
 	/** Returns the key of a keyed list's entry, which the entry may still give by an alias. */
@@ -193,8 +186,8 @@ public final class DocumentNames {
 		return key == null || !key.isValueNode() || key.isNull() ? null : key.asText();
 	}
 
-	private static boolean keepsUnknown(Class<?> type) {
-		return type.isAnnotationPresent(PreserveUnknownFields.class);
+	private static boolean keepsUnknown(JavaType type) {
+		return type.getRawClass().isAnnotationPresent(PreserveUnknownFields.class);
 	}
 
 	/** What a document has that {@link UnknownFieldPolicy#REJECT} refuses. */
