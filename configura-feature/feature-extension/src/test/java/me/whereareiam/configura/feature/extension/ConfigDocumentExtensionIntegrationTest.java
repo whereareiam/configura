@@ -4,10 +4,13 @@ import me.whereareiam.configura.type.merge.MissingEntries;
 import me.whereareiam.configura.Config;
 import me.whereareiam.configura.annotation.PreserveUnknownFields;
 import me.whereareiam.configura.annotation.merge.Merge;
+import me.whereareiam.configura.exception.ConfigException;
 import me.whereareiam.configura.feature.extension.api.ConfigDocumentRule;
 import me.whereareiam.configura.feature.extension.api.annotation.ExtendableDocument;
+import me.whereareiam.configura.merge.MergeBehavior;
 import me.whereareiam.configura.merge.defaults.DefaultsProvider;
 import me.whereareiam.configura.type.Format;
+import me.whereareiam.configura.type.UnknownFieldPolicy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -80,6 +83,28 @@ class ConfigDocumentExtensionIntegrationTest {
 		String text = Files.readString(path);
 		assertTrue(text.contains("login:"));
 		assertTrue(text.contains("inputMode: \"PASSWORD\""));
+	}
+
+	@Test
+	@DisplayName("Rejects unknown names by the type each entry is extended to")
+	void rejectsUnknownNamesByTheTypeEachEntryIsExtendedTo(@TempDir Path tempDir) throws Exception {
+		var configura = Config.builder()
+				.mergeBehavior(MergeBehavior.builder().unknownFields(UnknownFieldPolicy.REJECT).build())
+				.feature(ExtensionFeature.rule(ConfigDocumentRule.when(
+						CommandDefinition.class,
+						SecureCommandDefinition.class,
+						context -> "login".equals(context.getMapKey())
+				)))
+				.build();
+
+		Path path = tempDir.resolve("commands.yml");
+		String content = "commands: {login: {inputMode: PIN}, info: {inputMode: PIN}}\n";
+		Files.writeString(path, content);
+
+		ConfigException failure = assertThrows(ConfigException.class, () -> configura.update(path, CommandMapDocument.class));
+
+		assertTrue(failure.getMessage().endsWith(": commands.info.inputMode"), failure.getMessage());
+		assertEquals(content, Files.readString(path));
 	}
 
 	@Test

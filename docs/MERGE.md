@@ -63,7 +63,7 @@ Without an annotation:
 | has a list | the user's list is taken as a whole |
 | has a map | the user's entries are kept and default entries they lack are added |
 | has `null` | `null` is kept |
-| has a key the model does not know | it is dropped |
+| has a key the model does not know | it is dropped, unless the instance [keeps or refuses](#refuse-names-the-model-does-not-know) it |
 
 `@Merge` changes this per field:
 
@@ -96,6 +96,37 @@ defaults of the entry's type, so an entry the user adds on their own still gets 
 
 `@PreserveUnknownFields` on a class or a field keeps keys the model does not know, below that point.
 `MergeBehavior.builder().unknownFields(UnknownFieldPolicy.PRESERVE)` does so for a whole instance.
+
+### Refuse names the model does not know
+
+A misspelled name is dropped like any other unknown key, and `update` writes the default in its place.
+Where that would do harm, let the instance refuse such a file:
+
+```java
+Configura configura = Configura.builder()
+		.mergeBehavior(MergeBehavior.builder()
+				.unknownFields(UnknownFieldPolicy.REJECT)
+				.build())
+		.build();
+```
+
+`read`, `update` and `merge` then throw a `ConfigException` that names every such place, and the file
+stays as it was:
+
+```text
+Unknown names in config/settings.yml: keep.player, servers[1].adress
+```
+
+- The whole document is looked at: sections, the entries of lists and maps, and fields marked
+  `KEEP_AS_WRITTEN`. The keys of a map are names of the user's own;
+  [`unknownEntries`](#what-happens-to-a-field) restricts those.
+- `@PreserveUnknownFields` still accepts any key below that point. So does a model with a Jackson
+  `@JsonAnySetter` or `@JsonIgnoreProperties(ignoreUnknown = true)`, for its own keys.
+- Reserved keys of a feature and the discriminator of a [polymorphic](features/POLYMORPHIC.md) section
+  are accepted.
+- A `@JsonAlias` is refused: `update` would write the default beside it.
+- A value with a deserializer of its own, or read through Jackson's `@JsonTypeInfo`, is not looked into.
+- `save` and `write` take their values from the model and replace the file without this check.
 
 The rules describe the file. A model's field initializers still run when Jackson constructs it, so
 after `KEEP_AS_WRITTEN` on `layout: {}` the file stays `{}` while the bound `Layout` has its

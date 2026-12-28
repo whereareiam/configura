@@ -8,6 +8,7 @@ import me.whereareiam.configura.common.ConfiguraFeatureRegistry;
 import me.whereareiam.configura.common.MapperFactory;
 import me.whereareiam.configura.type.Format;
 import me.whereareiam.configura.common.document.DefaultDocumentProcessor;
+import me.whereareiam.configura.common.document.UnknownNames;
 import me.whereareiam.configura.common.merge.LayeredDocument;
 import me.whereareiam.configura.common.merge.MergeEngine;
 import me.whereareiam.configura.common.merge.defaults.DefaultsProviderRegistry;
@@ -23,6 +24,7 @@ import me.whereareiam.configura.feature.ConfiguraFeature;
 import me.whereareiam.configura.merge.MergeBehavior;
 import me.whereareiam.configura.merge.defaults.DefaultsProvider;
 import me.whereareiam.configura.reader.ConfigReader;
+import me.whereareiam.configura.type.UnknownFieldPolicy;
 import me.whereareiam.configura.writer.ConfigWriter;
 import org.jetbrains.annotations.NotNull;
 
@@ -53,6 +55,7 @@ public final class Configura {
 	private final Set<String> reservedKeys;
 	private final ObjectMapper mapper;
 	private final DocumentProcessor documentProcessor;
+	private final UnknownNames unknownNames;
 	private final MergeEngine mergeEngine;
 	private final ConfigReader reader;
 	private final DefaultConfigWriter writer;
@@ -88,6 +91,7 @@ public final class Configura {
 		mapperModules.addAll(featureRegistry.modules(plainMapper));
 		this.mapper = mapperFactory.apply(mapperModules);
 		this.documentProcessor = new DefaultDocumentProcessor(featureRegistry.typeResolvers(), featureRegistry.phases());
+		this.unknownNames = new UnknownNames(this.mapper, this.documentProcessor, featureRegistry.typeResolvers(), this.reservedKeys);
 		this.mergeEngine = new MergeEngine(this.mapper, this.defaultProviderRegistry, this.documentProcessor, this.mergeBehavior);
 
 		this.reader = new DefaultConfigReader(this.extension, this.mapper, this.documentProcessor);
@@ -136,6 +140,7 @@ public final class Configura {
 		if (type == null) throw new ConfigException("configClass must not be null");
 
 		JsonNode resolved = readTree(resolve(path));
+		refuseUnknownNames(resolved, type, resolve(path).toString());
 		return bind(resolved, type, "Failed to bind config to " + type.getName());
 	}
 
@@ -143,6 +148,7 @@ public final class Configura {
 		if (type == null) throw new ConfigException("configClass must not be null");
 
 		JsonNode resolved = readTree(bytes);
+		refuseUnknownNames(resolved, type, "config bytes for " + type.getName());
 		return bind(resolved, type, "Failed to read config bytes for " + type.getName());
 	}
 
@@ -150,6 +156,7 @@ public final class Configura {
 		if (type == null) throw new ConfigException("configClass must not be null");
 
 		JsonNode resolved = readTree(inputStream);
+		refuseUnknownNames(resolved, type, "config stream for " + type.getName());
 		return bind(resolved, type, "Failed to read config stream for " + type.getName());
 	}
 
@@ -201,6 +208,8 @@ public final class Configura {
 
 		Class<T> type = (Class<T>) value.getClass();
 		JsonNode existing = existingResolvedTree(path);
+		refuseUnknownNames(existing, type, resolve(path).toString());
+
 		ObjectNode merged = mergeEngine.mergeDefaults(existing, value, type, null);
 		return bind(merged, type, "Failed to bind merged config to " + type.getName());
 	}
@@ -224,7 +233,10 @@ public final class Configura {
 	@SuppressWarnings("unchecked")
 	public <T> @NotNull T merge(@NotNull List<Path> files, @NotNull T value) {
 		Class<T> type = (Class<T>) value.getClass();
-		ObjectNode merged = mergeEngine.mergeDefaults(readNode(files), value, type, null);
+		JsonNode combined = readNode(files);
+		refuseUnknownNames(combined, type, files.toString());
+
+		ObjectNode merged = mergeEngine.mergeDefaults(combined, value, type, null);
 
 		return bind(merged, type, "Failed to bind the merged configs " + files + " to " + type.getName());
 	}
@@ -237,6 +249,8 @@ public final class Configura {
 		T empty = instantiate(type);
 		Path target = resolve(path);
 		JsonNode existing = existingResolvedTree(target);
+		refuseUnknownNames(existing, type, target.toString());
+
 		TrackedDefaults tracked = tracksDefaults ? TrackedDefaultsFile.read(target) : null;
 
 		ObjectNode merged = mergeEngine.mergeDefaults(existing, empty, type, tracked);
@@ -422,6 +436,10 @@ public final class Configura {
 			return mapper.createObjectNode();
 
 		return readTree(target);
+	}
+
+	private void refuseUnknownNames(JsonNode document, Class<?> type, String origin) {
+		if (mergeBehavior.getUnknownFieldPolicy() == UnknownFieldPolicy.REJECT) unknownNames.refuse(document, type, origin);
 	}
 
 	private <T> T instantiate(Class<T> type) {

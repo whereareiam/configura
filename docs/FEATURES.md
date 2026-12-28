@@ -30,7 +30,7 @@ Every method has an empty default, so a feature overrides only what it contribut
 | Method | Contribution |
 | --- | --- |
 | `modules(plainMapper)` | Jackson modules to register on the mapper. |
-| `typeResolvers()` | `DocumentTypeResolver`s, which pick a more specific model type for a place in the document. They are asked while defaults are built, while the file is merged and while it is bound. |
+| `typeResolvers()` | `DocumentTypeResolver`s, which pick a more specific model type for a place in the document. They are asked while defaults are built, while the file is merged and while it is bound. A resolver that reads a key no model has, such as a discriminator, names it in `ownKeys`, so that [`REJECT`](MERGE.md#refuse-names-the-model-does-not-know) accepts it. |
 | `phases()` | `DocumentPhase`s, called with every model after it has been bound. |
 | `reservedKeys()` | Top-level keys of a document that belong to the feature. |
 | `writeHooks()` | `DocumentWriteHook`s, which choose the generator a document is written through, to add to or change what is written. |

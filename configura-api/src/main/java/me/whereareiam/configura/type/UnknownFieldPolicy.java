@@ -2,6 +2,8 @@ package me.whereareiam.configura.type;
 
 /**
  * Controls how Configura handles keys present in source data but missing from the current model.
+ * {@link me.whereareiam.configura.annotation.PreserveUnknownFields} accepts them for a part of a model
+ * whatever the policy is.
  */
 public enum UnknownFieldPolicy {
 	/**
@@ -11,5 +13,12 @@ public enum UnknownFieldPolicy {
 	/**
 	 * Keeps unknown source keys during merge/update.
 	 */
-	PRESERVE
+	PRESERVE,
+	/**
+	 * Refuses them: {@code read}, {@code update} and {@code merge} throw a
+	 * {@link me.whereareiam.configura.exception.ConfigException} that names the file and every such
+	 * place, such as {@code keep.player}, and leave the file as it was. Keys a feature reserves or
+	 * reads itself are accepted.
+	 */
+	REJECT
 }

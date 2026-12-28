@@ -7,11 +7,15 @@ import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import me.whereareiam.configura.Config;
 import me.whereareiam.configura.Configura;
+import me.whereareiam.configura.exception.ConfigException;
 import me.whereareiam.configura.feature.polymorphic.api.annotation.Polymorphic;
+import me.whereareiam.configura.merge.MergeBehavior;
 import me.whereareiam.configura.type.Format;
+import me.whereareiam.configura.type.UnknownFieldPolicy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import java.util.List;
@@ -249,5 +253,47 @@ public class PolymorphicIntegrationTest {
 				.format(format)
 				.feature(PolymorphicFeature.defaults())
 				.build();
+	}
+
+	@Test
+	void refusesUnknownNamesOfTheSubtypeButTakesADiscriminatorNoModelHas(@TempDir Path directory) throws Exception {
+		Configura configura = Configura.builder()
+				.feature(PolymorphicFeature.defaults())
+				.mergeBehavior(MergeBehavior.builder().unknownFields(UnknownFieldPolicy.REJECT).build())
+				.build();
+		Path file = directory.resolve("storages.yml");
+		Files.writeString(file, "storages: [{kind: FILE, folder: data}, {kind: REMOTE, address: here}]\n");
+
+		for (int round = 0; round < 2; round++) {
+			Storages storages = configura.update(file, Storages.class);
+			assertEquals("data", ((FileStorage) storages.storages.get(0)).folder);
+			assertEquals("here", ((RemoteStorage) storages.storages.get(1)).address);
+		}
+
+		String misplaced = "storages: [{kind: FILE, address: here}]\n";
+		Files.writeString(file, misplaced);
+		ConfigException failure = assertThrows(ConfigException.class, () -> configura.update(file, Storages.class));
+
+		assertTrue(failure.getMessage().endsWith(": storages[0].address"), failure.getMessage());
+		assertEquals(misplaced, Files.readString(file));
+	}
+
+	public static class Storages {
+		public List<Storage> storages;
+	}
+
+	@Polymorphic(discriminator = "kind", mappings = {
+			@Polymorphic.Type(value = "FILE", target = FileStorage.class),
+			@Polymorphic.Type(value = "REMOTE", target = RemoteStorage.class)
+	})
+	public interface Storage {
+	}
+
+	public static class FileStorage implements Storage {
+		public String folder;
+	}
+
+	public static class RemoteStorage implements Storage {
+		public String address;
 	}
 }
