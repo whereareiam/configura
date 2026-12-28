@@ -1,18 +1,15 @@
 package me.whereareiam.configura.common.merge;
 
 import me.whereareiam.configura.annotation.merge.Merge;
+import me.whereareiam.configura.common.model.ModelProperty;
 import me.whereareiam.configura.type.merge.MissingEntries;
 import me.whereareiam.configura.type.merge.UnknownEntries;
 import me.whereareiam.configura.type.merge.WhenAbsent;
 import me.whereareiam.configura.type.merge.WhenPresent;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Field;
-import java.util.List;
-import java.util.Map;
-
 /**
- * How one field is merged: what its {@link Merge} annotation says, or the defaults without one.
+ * How one property is merged: what the {@link Merge} annotation of its field says, or the defaults without one.
  */
 final class FieldRule {
 	private static final FieldRule UNANNOTATED = new FieldRule(
@@ -24,7 +21,7 @@ final class FieldRule {
 			UnknownEntries.ALLOW
 	);
 
-	private final @Nullable Field field;
+	private final @Nullable ModelProperty property;
 	private final WhenAbsent absent;
 	private final WhenPresent present;
 	private final String key;
@@ -32,14 +29,14 @@ final class FieldRule {
 	private final UnknownEntries unknownEntries;
 
 	private FieldRule(
-			@Nullable Field field,
+			@Nullable ModelProperty property,
 			WhenAbsent absent,
 			WhenPresent present,
 			String key,
 			MissingEntries missingEntries,
 			UnknownEntries unknownEntries
 	) {
-		this.field = field;
+		this.property = property;
 		this.absent = absent;
 		this.present = present;
 		this.key = key;
@@ -47,14 +44,14 @@ final class FieldRule {
 		this.unknownEntries = unknownEntries;
 	}
 
-	static FieldRule of(@Nullable Field field) {
-		if (field == null) return UNANNOTATED;
+	static FieldRule of(@Nullable ModelProperty property) {
+		if (property == null) return UNANNOTATED;
 
-		Merge merge = field.getAnnotation(Merge.class);
+		Merge merge = property.annotation(Merge.class);
 		if (merge == null)
-			return new FieldRule(field, UNANNOTATED.absent, UNANNOTATED.present, "", UNANNOTATED.missingEntries, UNANNOTATED.unknownEntries);
+			return new FieldRule(property, UNANNOTATED.absent, UNANNOTATED.present, "", UNANNOTATED.missingEntries, UNANNOTATED.unknownEntries);
 
-		return new FieldRule(field, merge.absent(), merge.present(), merge.key(), merge.missingEntries(), merge.unknownEntries());
+		return new FieldRule(property, merge.absent(), merge.present(), merge.key(), merge.missingEntries(), merge.unknownEntries());
 	}
 
 	boolean addsDefaultWhenAbsent() {
@@ -74,11 +71,11 @@ final class FieldRule {
 	}
 
 	boolean isMap() {
-		return field != null && Map.class.isAssignableFrom(field.getType());
+		return property != null && property.isMap();
 	}
 
 	boolean isKeyedList() {
-		return field != null && List.class.isAssignableFrom(field.getType()) && !key.isEmpty();
+		return property != null && property.isList() && !key.isEmpty();
 	}
 
 	String key() {

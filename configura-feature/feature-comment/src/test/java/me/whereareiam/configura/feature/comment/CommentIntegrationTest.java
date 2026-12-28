@@ -2,7 +2,10 @@ package me.whereareiam.configura.feature.comment;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import me.whereareiam.configura.Config;
 import me.whereareiam.configura.type.Format;
 import me.whereareiam.configura.Configura;
@@ -29,6 +32,25 @@ class CommentIntegrationTest {
 
 	@TempDir
 	Path directory;
+
+	@Test
+	void yamlWritesCommentsAboveTheNamesJacksonGives() throws Exception {
+		Path file = directory.resolve("settings.yml");
+		Files.writeString(file, "long-name: mine\ndb-host: a\n");
+
+		YAML.update(file, Renamed.class);
+
+		assertEquals("""
+				# Name shown to players.
+				long-name: "mine"
+				# Host of the server.
+				db-host: "a"
+				# The server's own.
+				own-server:
+				  # Host of the server.
+				  host: "hub"
+				""", Files.readString(file));
+	}
 
 	@Test
 	void yamlWritesCommentsAboveTheirKeys() throws Exception {
@@ -185,6 +207,30 @@ class CommentIntegrationTest {
 		}
 
 		Server(String host) {
+			this.host = host;
+		}
+	}
+
+	@JsonNaming(PropertyNamingStrategies.KebabCaseStrategy.class)
+	public static class Renamed {
+		@Comment("Name shown to players.")
+		public String longName;
+
+		@JsonUnwrapped(prefix = "db-")
+		public Host unwrapped;
+
+		@Comment("The server's own.")
+		public Host ownServer = new Host("hub");
+	}
+
+	public static class Host {
+		@Comment("Host of the server.")
+		public String host;
+
+		public Host() {
+		}
+
+		Host(String host) {
 			this.host = host;
 		}
 	}

@@ -52,7 +52,8 @@ retry:
 
 On the document class, the lines open the file, followed by an empty line. On a field, they are written above its key wherever
 the field's class appears: in a section, in every entry of a map or list, and in a subtype another
-feature picks. An empty string writes an empty comment line.
+feature picks. The key is [the one Jackson gives the field](../MERGE.md#names); an `@JsonUnwrapped` field has none,
+so comment on the fields inside it. An empty string writes an empty comment line.
 
 ### Which writes get comments
 

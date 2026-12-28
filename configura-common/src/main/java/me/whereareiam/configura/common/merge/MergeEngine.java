@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import me.whereareiam.configura.common.merge.defaults.DefaultsProviderRegistry;
 import me.whereareiam.configura.common.merge.defaults.ModelDefaults;
 import me.whereareiam.configura.common.merge.track.TrackedDefaults;
-import me.whereareiam.configura.document.DocumentProcessor;
+import me.whereareiam.configura.common.model.Models;
 import me.whereareiam.configura.merge.MergeBehavior;
 import me.whereareiam.configura.type.PrimitiveDefaultPolicy;
 import me.whereareiam.configura.type.UnknownFieldPolicy;
@@ -19,19 +19,19 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class MergeEngine {
 	private final ObjectMapper mapper;
-	private final DocumentProcessor documents;
+	private final Models models;
 	private final ModelDefaults modelDefaults;
 	private final MergeBehavior behavior;
 
 	public MergeEngine(
 			@NotNull ObjectMapper mapper,
 			@NotNull DefaultsProviderRegistry providers,
-			@NotNull DocumentProcessor documents,
+			@NotNull Models models,
 			@NotNull MergeBehavior behavior
 	) {
 		this.mapper = mapper;
-		this.documents = documents;
-		this.modelDefaults = new ModelDefaults(mapper, providers, documents);
+		this.models = models;
+		this.modelDefaults = new ModelDefaults(mapper, providers, models);
 		this.behavior = behavior;
 	}
 
@@ -78,7 +78,7 @@ public final class MergeEngine {
 		// With REJECT the document was checked before, so a key the merge has no field for is one the model reads.
 		boolean keepsUnknown = behavior.getUnknownFieldPolicy() != UnknownFieldPolicy.DROP || TreeMerge.keepsUnknown(type);
 
-		return new TreeMerge(mapper, documents, modelDefaults, policy, tracked)
-				.object(source, modelDefaults.of(model, type, policy), type, keepsUnknown, tracked == null ? null : "");
+		return new TreeMerge(mapper, models, modelDefaults, policy, tracked)
+				.object(source, modelDefaults.of(model, type, policy), models.type(type), keepsUnknown, tracked == null ? null : "");
 	}
 }
