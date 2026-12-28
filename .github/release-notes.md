@@ -16,3 +16,8 @@ them, and a field can be renamed without losing what users wrote under its old n
   Before, it replaced the value with the default. When a file has both names, the field's own name wins and the
   alias is removed from the file.
 - `read` follows the same order. Before, the name that stood last in the file won.
+- `update` and `merge` now keep values under names given by `@JsonNaming` or `@JsonUnwrapped`, and what a
+  `@JsonAnySetter` or a deserializer of its own reads. `@Merge` and `@Comment` take effect on such fields.
+- `update` no longer writes a second section Jackson never reads, such as `server:` for an unwrapped `server`. It
+  removes one that 3.0.0 wrote; with `REJECT`, delete it from the file first.
+- `update` drops the key of a `@JsonIgnore` field, which the model never reads.
