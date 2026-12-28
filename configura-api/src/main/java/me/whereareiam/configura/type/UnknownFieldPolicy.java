@@ -18,7 +18,8 @@ public enum UnknownFieldPolicy {
 	 * Refuses them: {@code read}, {@code update} and {@code merge} throw a
 	 * {@link me.whereareiam.configura.exception.ConfigException} that names the file and every such
 	 * place, such as {@code keep.player}, and leave the file as it was. Keys a feature reserves or
-	 * reads itself are accepted.
+	 * reads itself are accepted. A {@code @JsonAlias} is accepted too, but not beside the property's own
+	 * name, where one of the two values would be dropped.
 	 */
 	REJECT
 }

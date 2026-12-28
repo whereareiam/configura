@@ -124,9 +124,35 @@ Unknown names in config/settings.yml: keep.player, servers[1].adress
   `@JsonAnySetter` or `@JsonIgnoreProperties(ignoreUnknown = true)`, for its own keys.
 - Reserved keys of a feature and the discriminator of a [polymorphic](features/POLYMORPHIC.md) section
   are accepted.
-- A `@JsonAlias` is refused: `update` would write the default beside it.
+- A [`@JsonAlias`](#rename-a-field) is accepted. A file that has it beside the property's own name is
+  refused, since one of the two values would be dropped.
 - A value with a deserializer of its own, or read through Jackson's `@JsonTypeInfo`, is not looked into.
 - `save` and `write` take their values from the model and replace the file without this check.
+
+### Rename a field
+
+Give the field its new name and list the old one as a Jackson `@JsonAlias`. Files that still use the old
+name keep their value:
+
+```java
+public class Settings {
+	@JsonAlias("motd")
+	public String greeting = "Welcome";
+}
+```
+
+`update` reads `motd: Hello` as the user's `greeting` and writes it back as `greeting: Hello`. `read` and
+`merge` take the value the same way.
+
+- This holds at every level: sections, the entries of lists and maps, the `key` of a keyed list, and
+  fields marked `KEEP_AS_WRITTEN`, whose values stay as written.
+- When a file has both names, the property's own name wins, wherever it stands in the file, and `update`
+  drops the alias. Of several aliases, the first one in the annotation wins.
+  [`REJECT`](#refuse-names-the-model-does-not-know) refuses such a file instead.
+- Among [files laid over each other](#lay-files-over-each-other), a later file wins whichever name it uses.
+- With [tracked defaults](#let-untouched-values-follow-new-defaults), a value found under an alias is kept
+  as the user's, even when it is only the default an earlier release wrote there.
+- A value with a deserializer of its own, or read through Jackson's `@JsonTypeInfo`, is not looked into.
 
 The rules describe the file. A model's field initializers still run when Jackson constructs it, so
 after `KEEP_AS_WRITTEN` on `layout: {}` the file stays `{}` while the bound `Layout` has its
@@ -212,7 +238,7 @@ The files are combined before any default is filled in, a later one over the ear
 - a missing or empty file adds nothing.
 
 What none of the files has takes the model's value. Nothing is written, since the result belongs to no
-single file. `readNode(paths)` gives the combined document itself.
+single file. `readNode(paths)` gives the combined document itself, with the names as the files write them.
 
 ## Which method merges
 
