@@ -172,7 +172,6 @@ class UnknownNamesIntegrationTest {
 	void refusesNamesTheMergeOrJacksonWouldPassOver() throws Exception {
 		for (Map.Entry<String, String> document : Map.of(
 				"renamed: {old: b}\n", "renamed.old",
-				"renamed: {former: b}\n", "renamed.former",
 				"flat: {hots: d}\n", "flat.hots",
 				"kebab: {hidden: d}\n", "kebab.hidden"
 		).entrySet()) {
@@ -181,6 +180,35 @@ class UnknownNamesIntegrationTest {
 			assertNames(document.getValue(), () -> configura.update(file, Mapped.class));
 			assertNames(document.getValue(), () -> configura.read(file, Mapped.class));
 		}
+	}
+
+	@Test
+	void takesAnAliasAndNamesAPlaceBelowItAsTheFileDoes() throws Exception {
+		Files.writeString(file, "renamed: {former: b}\n");
+		assertEquals("b", configura.read(file, Mapped.class).renamed.old);
+		assertEquals("b", configura.update(file, Mapped.class).renamed.old);
+		assertEquals("b", configura.readNode(file).at("/renamed/new").asText());
+
+		assertRefused("storage: {player: 60d}\n", "storage.player");
+	}
+
+	@Test
+	void refusesAnAliasBesideTheOwnNameInsteadOfDroppingIt() throws Exception {
+		String content = "storage: {players: 1d}\nkeep: {players: 2d}\n";
+
+		assertRefused(content, "storage (also written as keep)");
+
+		Files.writeString(file, content);
+		assertNames("storage (also written as keep)", () -> configura.merge(List.of(file), new Settings()));
+	}
+
+	@Test
+	void takesAnAliasOverTheOwnNameInAnotherFile() throws Exception {
+		Path above = directory.resolve("above.yml");
+		Files.writeString(file, "keep: {players: 1d}\n");
+		Files.writeString(above, "storage: {players: 2d}\n");
+
+		assertEquals(Duration.ofDays(2), configura.merge(List.of(file, above), new Settings()).keep.players);
 	}
 
 	@Test
@@ -212,6 +240,7 @@ class UnknownNamesIntegrationTest {
 	}
 
 	public static class Settings {
+		@JsonAlias("storage")
 		public Keep keep = new Keep();
 		public List<Server> servers = List.of(new Server());
 		public Map<String, Server> named = new LinkedHashMap<>();

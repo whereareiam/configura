@@ -1,6 +1,6 @@
 package me.whereareiam.configura.feature.polymorphic;
 
-
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
@@ -278,7 +278,23 @@ public class PolymorphicIntegrationTest {
 		assertEquals(misplaced, Files.readString(file));
 	}
 
+	@Test
+	void keepsAnAliasOfTheSubtypeAlsoWhenOnlyTheFileBelowNamesTheType(@TempDir Path directory) throws Exception {
+		Configura configura = annotationConfigura(Format.YAML);
+		Path below = directory.resolve("below.yml");
+		Path above = directory.resolve("above.yml");
+		Files.writeString(below, "main: {kind: FILE, folder: low}\n");
+		Files.writeString(above, "main: {directory: high}\n");
+
+		assertEquals("high", ((FileStorage) configura.merge(List.of(below, above), new Storages()).main).folder);
+
+		Files.writeString(above, "main: {kind: FILE, directory: high}\n");
+		assertEquals("high", ((FileStorage) configura.update(above, Storages.class).main).folder);
+		assertEquals("high", configura.readNode(above).at("/main/folder").asText());
+	}
+
 	public static class Storages {
+		public Storage main;
 		public List<Storage> storages;
 	}
 
@@ -290,6 +306,7 @@ public class PolymorphicIntegrationTest {
 	}
 
 	public static class FileStorage implements Storage {
+		@JsonAlias("directory")
 		public String folder;
 	}
 
