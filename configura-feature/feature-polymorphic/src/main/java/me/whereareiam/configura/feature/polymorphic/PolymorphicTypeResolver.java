@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 @RequiredArgsConstructor
 public final class PolymorphicTypeResolver implements DocumentTypeResolver {
@@ -24,6 +25,14 @@ public final class PolymorphicTypeResolver implements DocumentTypeResolver {
 
 		Class<?> target = target(definition, context.getCurrentNode());
 		return target != null && target != declaredType ? target : null;
+	}
+
+	@Override
+	public @NotNull Set<String> ownKeys(@NotNull Class<?> declaredType) {
+		PolymorphicDefinition definition = definition(declaredType);
+		if (definition == null || !hasDiscriminator(definition)) return Set.of();
+
+		return Set.of(definition.getDiscriminator());
 	}
 
 	/**

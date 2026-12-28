@@ -13,6 +13,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Deque;
 
 public final class ExtensionFeatureModule extends SimpleModule {
@@ -96,6 +97,11 @@ public final class ExtensionFeatureModule extends SimpleModule {
 				if (STATE.get().isEmpty())
 					STATE.remove();
 			}
+		}
+
+		@Override
+		public Collection<Object> getKnownPropertyNames() {
+			return delegate.getKnownPropertyNames();
 		}
 
 		@Override

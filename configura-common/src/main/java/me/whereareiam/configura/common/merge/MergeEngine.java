@@ -75,7 +75,8 @@ public final class MergeEngine {
 			PrimitiveDefaultPolicy policy,
 			@Nullable TrackedDefaults tracked
 	) {
-		boolean keepsUnknown = behavior.getUnknownFieldPolicy() == UnknownFieldPolicy.PRESERVE || TreeMerge.keepsUnknown(type);
+		// With REJECT the document was checked before, so a key the merge has no field for is one the model reads.
+		boolean keepsUnknown = behavior.getUnknownFieldPolicy() != UnknownFieldPolicy.DROP || TreeMerge.keepsUnknown(type);
 
 		return new TreeMerge(mapper, documents, modelDefaults, policy, tracked)
 				.object(source, modelDefaults.of(model, type, policy), type, keepsUnknown, tracked == null ? null : "");

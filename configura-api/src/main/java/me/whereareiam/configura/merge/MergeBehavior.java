@@ -8,7 +8,8 @@ import me.whereareiam.configura.type.UnknownFieldPolicy;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Instance-wide merge behavior shared by merge, update, and save flows.
+ * Instance-wide merge behavior shared by merge, update, and save flows. Refusing unknown source keys
+ * concerns reading as well.
  */
 @Getter
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
@@ -53,7 +54,8 @@ public final class MergeBehavior {
 		}
 
 		/**
-		 * Sets how unknown source keys are handled during merge/update.
+		 * Sets how unknown source keys are handled during merge/update, and by {@link UnknownFieldPolicy#REJECT}
+		 * also when a file is only read.
 		 *
 		 * @param unknownFieldPolicy unknown field handling policy
 		 * @return this builder
