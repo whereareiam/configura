@@ -1,15 +1,16 @@
 package me.whereareiam.configura.feature.comment.document;
 
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
-import me.whereareiam.configura.common.util.SerializedFieldResolver;
-import me.whereareiam.configura.document.DocumentProcessor;
+import me.whereareiam.configura.common.model.ModelNames;
+import me.whereareiam.configura.common.model.ModelProperty;
+import me.whereareiam.configura.common.model.Models;
 import me.whereareiam.configura.document.DocumentTypeContext;
 import me.whereareiam.configura.feature.comment.api.annotation.Comment;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,7 +22,7 @@ import java.util.Map;
  */
 @RequiredArgsConstructor
 public final class CommentResolver {
-	private final DocumentProcessor documents;
+	private final Models models;
 
 	/**
 	 * Resolves the comments of a document bound to the given type.
@@ -34,8 +35,8 @@ public final class CommentResolver {
 		if (document == null || type == null) return DocumentComments.none();
 
 		Map<String, List<String>> lines = new HashMap<>();
-		Class<?> rootType = documents.resolveType(type, new DocumentTypeContext(document, null, null, null, null, null));
-		Comment header = rootType.getAnnotation(Comment.class);
+		JavaType rootType = models.resolve(models.type(type), new DocumentTypeContext(document, null, null, null, null, null));
+		Comment header = rootType.getRawClass().getAnnotation(Comment.class);
 		if (header != null) lines.put("", List.of(header.value()));
 
 		object(document, rootType, new ArrayList<>(), lines);
@@ -43,18 +44,19 @@ public final class CommentResolver {
 		return DocumentComments.of(lines);
 	}
 
-	private void object(JsonNode node, Class<?> type, List<String> path, Map<String, List<String>> lines) {
-		if (!node.isObject() || isOpaque(type)) return;
+	private void object(JsonNode node, JavaType type, List<String> path, Map<String, List<String>> lines) {
+		if (!node.isObject() || isOpaque(type.getRawClass())) return;
 
-		node.properties().forEach(property -> {
-			Field field = SerializedFieldResolver.resolveField(type, property.getKey());
-			if (field == null) return;
+		ModelNames names = models.names(type);
+		node.properties().forEach(entry -> {
+			ModelProperty property = names.property(entry.getKey());
+			if (property == null) return;
 
-			path.add(property.getKey());
-			Comment comment = field.getAnnotation(Comment.class);
+			path.add(entry.getKey());
+			Comment comment = property.annotation(Comment.class);
 			if (comment != null) lines.put(DocumentComments.key(path), List.of(comment.value()));
 
-			value(property.getValue(), node, field, property.getKey(), type, path, lines);
+			value(entry.getValue(), node, property, path, lines);
 			path.remove(path.size() - 1);
 		});
 	}
@@ -62,46 +64,39 @@ public final class CommentResolver {
 	private void value(
 			JsonNode value,
 			JsonNode parent,
-			Field field,
-			String key,
-			Class<?> ownerType,
+			ModelProperty property,
 			List<String> path,
 			Map<String, List<String>> lines
 	) {
-		Class<?> declared = SerializedFieldResolver.valueType(ownerType, field);
-		if (Map.class.isAssignableFrom(field.getType()) && value.isObject()) {
-			mapEntries(value, field, declared, path, lines);
+		if (property.isMap() && value.isObject()) {
+			value.properties().forEach(entry -> entry(entry.getValue(), property, entry.getKey(), entry.getKey(), path, lines));
 			return;
 		}
 
-		if (List.class.isAssignableFrom(field.getType()) && value.isArray()) {
-			listEntries(value, field, declared, path, lines);
+		if (property.isList() && value.isArray()) {
+			for (int index = 0; index < value.size(); index++)
+				entry(value.get(index), property, null, String.valueOf(index), path, lines);
 			return;
 		}
 
-		DocumentTypeContext context = new DocumentTypeContext(value, parent, field, key, null, null);
-		object(value, documents.resolveType(declared, context), path, lines);
+		DocumentTypeContext context = new DocumentTypeContext(value, parent, property.field(), property.name(), null, null);
+		object(value, models.resolve(property.valueType(), context), path, lines);
 	}
 
-	private void mapEntries(JsonNode map, Field field, Class<?> declared, List<String> path, Map<String, List<String>> lines) {
-		map.properties().forEach(entry -> {
-			DocumentTypeContext context = new DocumentTypeContext(entry.getValue(), null, field, field.getName(), entry.getKey(), null);
+	/** Collects the comments of one entry of a map or list, which has a key only in a map. */
+	private void entry(
+			JsonNode entry,
+			ModelProperty property,
+			@Nullable String mapKey,
+			String step,
+			List<String> path,
+			Map<String, List<String>> lines
+	) {
+		DocumentTypeContext context = new DocumentTypeContext(entry, null, property.field(), property.javaName(), mapKey, null);
 
-			path.add(entry.getKey());
-			object(entry.getValue(), documents.resolveType(declared, context), path, lines);
-			path.remove(path.size() - 1);
-		});
-	}
-
-	private void listEntries(JsonNode list, Field field, Class<?> declared, List<String> path, Map<String, List<String>> lines) {
-		for (int index = 0; index < list.size(); index++) {
-			JsonNode entry = list.get(index);
-			DocumentTypeContext context = new DocumentTypeContext(entry, null, field, field.getName(), null, null);
-
-			path.add(String.valueOf(index));
-			object(entry, documents.resolveType(declared, context), path, lines);
-			path.remove(path.size() - 1);
-		}
+		path.add(step);
+		object(entry, models.resolve(property.valueType(), context), path, lines);
+		path.remove(path.size() - 1);
 	}
 
 	/** Types whose fields are not settings of the document: the JDK's own and Jackson trees. */

@@ -1,10 +1,10 @@
 package me.whereareiam.configura.common.document;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import me.whereareiam.configura.annotation.PreserveUnknownFields;
 import me.whereareiam.configura.common.merge.LayeredDocument;
+import me.whereareiam.configura.common.model.ModelProperty;
 import me.whereareiam.configura.document.DocumentTypeContext;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,11 +31,10 @@ record DocumentPlace(
 		return new DocumentPlace(below, null, null, null, null, null, "", open);
 	}
 
-	DocumentPlace property(BeanPropertyDefinition property, String written, JsonNode parent, boolean open) {
-		Field field = property.getField() == null ? null : property.getField().getAnnotated();
-		boolean keepsUnknown = field != null && field.isAnnotationPresent(PreserveUnknownFields.class);
+	DocumentPlace property(ModelProperty property, String written, JsonNode parent, boolean open) {
+		boolean keepsUnknown = property.annotation(PreserveUnknownFields.class) != null;
 
-		return new DocumentPlace(belowAt(property.getName()), parent, field, property.getName(), null, null, child(written), open || keepsUnknown);
+		return new DocumentPlace(belowAt(property.name()), parent, property.field(), property.name(), null, null, child(written), open || keepsUnknown);
 	}
 
 	DocumentPlace mapEntry(String key) {

@@ -51,6 +51,26 @@ a `false` or an empty list therefore counts as unset. `MergeBehavior.builder()
 .primitiveDefaults(PrimitiveDefaultPolicy.PRESERVE)` turns that off. This only concerns defaults:
 a `0`, `false` or `[]` a user writes in the file is always kept.
 
+## Names
+
+A property has the name Jackson gives it: its field's name, or what `@JsonProperty` or a `@JsonNaming`
+strategy makes of it. Defaults, `@Merge` and [comments](features/COMMENTS.md) follow that name.
+
+The properties of a `@JsonUnwrapped` section stand among those of its owner, with the prefix it gives them:
+
+```java
+@JsonNaming(PropertyNamingStrategies.KebabCaseStrategy.class)
+public class Settings {
+	public String serverName = "lobby";
+
+	@JsonUnwrapped(prefix = "db-")
+	public Database database;                // its host is db-host, its port db-port
+}
+```
+
+Put `@Merge` on the fields inside an unwrapped section. The section itself has no name in the file, so the
+annotation does nothing on the unwrapped field.
+
 ## What happens to a field
 
 Without an annotation:
@@ -63,7 +83,7 @@ Without an annotation:
 | has a list | the user's list is taken as a whole |
 | has a map | the user's entries are kept and default entries they lack are added |
 | has `null` | `null` is kept |
-| has a key the model does not know | it is dropped, unless the instance [keeps or refuses](#refuse-names-the-model-does-not-know) it |
+| has a key the model does not read | it is dropped, unless the instance [keeps or refuses](#refuse-names-the-model-does-not-know) it |
 
 `@Merge` changes this per field:
 
@@ -93,6 +113,9 @@ public class Providers {
 
 Each entry of a map or keyed list is completed from the default entry with the same key and from the
 defaults of the entry's type, so an entry the user adds on their own still gets its type's defaults.
+
+A key an `@JsonAnySetter` takes is read, so it is kept. Nothing is dropped from a value with a deserializer
+of its own, or read through Jackson's `@JsonTypeInfo`, since only the deserializer knows its names.
 
 `@PreserveUnknownFields` on a class or a field keeps keys the model does not know, below that point.
 `MergeBehavior.builder().unknownFields(UnknownFieldPolicy.PRESERVE)` does so for a whole instance.

@@ -2,6 +2,7 @@ package me.whereareiam.configura.feature.comment;
 
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import me.whereareiam.configura.common.model.Models;
 import me.whereareiam.configura.document.DocumentWrite;
 import me.whereareiam.configura.document.DocumentWriteHook;
 import me.whereareiam.configura.feature.comment.document.CommentResolver;
@@ -24,7 +25,7 @@ final class CommentWriteHook implements DocumentWriteHook {
 	public @NotNull JsonGenerator open(@NotNull DocumentWrite write, @NotNull Next next) throws IOException {
 		if (write.getModelType() == null) return next.open();
 
-		DocumentComments comments = new CommentResolver(write.getDocuments()).resolve(write.getDocument(), write.getModelType());
+		DocumentComments comments = new CommentResolver(new Models(write.getMapper(), write.getDocuments())).resolve(write.getDocument(), write.getModelType());
 		if (comments.isEmpty()) return next.open();
 
 		if (write.getMapper().getFactory() instanceof YAMLFactory factory) {

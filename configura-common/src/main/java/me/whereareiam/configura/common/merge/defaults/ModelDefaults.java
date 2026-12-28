@@ -1,18 +1,19 @@
 package me.whereareiam.configura.common.merge.defaults;
 
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
-import me.whereareiam.configura.common.util.SerializedFieldResolver;
-import me.whereareiam.configura.document.DocumentProcessor;
+import me.whereareiam.configura.common.model.ModelNames;
+import me.whereareiam.configura.common.model.ModelProperty;
+import me.whereareiam.configura.common.model.Models;
 import me.whereareiam.configura.document.DocumentTypeContext;
 import me.whereareiam.configura.merge.defaults.DefaultsProvider;
 import me.whereareiam.configura.type.PrimitiveDefaultPolicy;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -32,16 +33,16 @@ import java.util.Map;
 public final class ModelDefaults {
 	private final ObjectMapper mapper;
 	private final DefaultsProviderRegistry providers;
-	private final DocumentProcessor documents;
+	private final Models models;
 
 	/**
 	 * Returns the defaults of a model instance: its own values, completed by providers and by the
 	 * defaults of its sections.
 	 */
 	public @NotNull ObjectNode of(@NotNull Object model, @NotNull Class<?> type, @NotNull PrimitiveDefaultPolicy policy) {
-		Class<?> effectiveType = documents.resolveType(type, null);
+		JavaType effectiveType = models.resolve(models.type(type), null);
 		ObjectNode node = mapper.valueToTree(model) instanceof ObjectNode object ? object : mapper.createObjectNode();
-		if (provided(effectiveType) instanceof ObjectNode provided) fill(node, provided, effectiveType, policy, null);
+		if (provided(effectiveType.getRawClass()) instanceof ObjectNode provided) fill(node, provided, effectiveType, policy, null);
 
 		completeSections(node, effectiveType, policy);
 
@@ -52,33 +53,39 @@ public final class ModelDefaults {
 	 * Returns the defaults of a model type, or null when the type is not a model or has none.
 	 */
 	public @Nullable ObjectNode ofType(
-			@NotNull Class<?> type,
+			@NotNull JavaType type,
 			@NotNull PrimitiveDefaultPolicy policy,
 			@Nullable DocumentTypeContext context
 	) {
-		Class<?> effectiveType = documents.resolveType(type, context);
-		if (!isModel(effectiveType) || !hasDefaults(effectiveType)) return null;
+		JavaType effectiveType = models.resolve(type, context);
+		if (!isModel(effectiveType.getRawClass()) || !hasDefaults(effectiveType)) return null;
 
-		ObjectNode node = provided(effectiveType) instanceof ObjectNode provided ? provided : constructed(effectiveType);
+		ObjectNode node = provided(effectiveType.getRawClass()) instanceof ObjectNode provided ? provided : constructed(effectiveType.getRawClass());
 		removeNulls(node);
 		completeSections(node, effectiveType, policy);
 
 		return node.isEmpty() ? null : node;
 	}
 
-	/** Gives every section its type's defaults: all of them when it is null, what it lacks when it is set. */
-	private void completeSections(ObjectNode node, Class<?> type, PrimitiveDefaultPolicy policy) {
-		for (Field field : SerializedFieldResolver.fields(type)) {
-			if (!isSection(field)) continue;
+	/**
+	 * Gives every section its type's defaults: all of them when it is null, what it lacks when it is
+	 * set. Those of an unwrapped section go where the document has its values, among its owner's.
+	 */
+	private void completeSections(ObjectNode node, JavaType type, PrimitiveDefaultPolicy policy) {
+		ModelNames names = models.names(type);
+		for (ModelProperty property : names.held()) {
+			if (property.type().isContainerType()) continue;
 
-			String key = SerializedFieldResolver.resolveSerializedName(field);
+			String key = property.name();
 			JsonNode existing = node.get(key);
-			DocumentTypeContext context = new DocumentTypeContext(existing, node, field, key, null, null);
-			Class<?> sectionType = documents.resolveType(field.getType(), context);
+			DocumentTypeContext context = new DocumentTypeContext(existing, node, property.field(), key, null, null);
+			JavaType sectionType = models.resolve(property.type(), context);
 			ObjectNode section = ofType(sectionType, policy, context);
 			if (section == null) continue;
 
-			if (isMissing(existing, policy)) node.set(key, section);
+			ObjectNode unwrapped = names.unwrap(property, section);
+			if (unwrapped != null) fill(node, unwrapped, type, policy, node);
+			else if (isMissing(existing, policy)) node.set(key, section);
 			else if (existing.isObject()) fill((ObjectNode) existing, section, sectionType, policy, node);
 		}
 	}
@@ -87,7 +94,7 @@ public final class ModelDefaults {
 	private void fill(
 			ObjectNode target,
 			ObjectNode defaults,
-			Class<?> type,
+			JavaType type,
 			PrimitiveDefaultPolicy policy,
 			@Nullable ObjectNode parent
 	) {
@@ -102,10 +109,10 @@ public final class ModelDefaults {
 
 			if (!existing.isObject() || !value.isObject()) continue;
 
-			Field field = SerializedFieldResolver.resolveField(type, key);
-			Class<?> childType = SerializedFieldResolver.valueType(type, field);
-			if (parent != null)
-				childType = documents.resolveType(childType, new DocumentTypeContext(existing, parent, field, key, null, null));
+			ModelProperty property = models.names(type).property(key);
+			JavaType childType = property == null ? models.type(Object.class) : property.valueType();
+			if (parent != null && property != null)
+				childType = models.resolve(childType, new DocumentTypeContext(existing, parent, property.field(), key, null, null));
 
 			fill((ObjectNode) existing, (ObjectNode) value, childType, policy, parent == null ? null : target);
 		}
@@ -127,11 +134,11 @@ public final class ModelDefaults {
 		return instance == null ? null : mapper.valueToTree(instance);
 	}
 
-	private boolean hasDefaults(Class<?> type) {
-		for (Class<?> current : hierarchy(type))
+	private boolean hasDefaults(JavaType type) {
+		for (Class<?> current : hierarchy(type.getRawClass()))
 			if (providers.getProvider(current) != null) return true;
 
-		return !SerializedFieldResolver.fields(type).isEmpty();
+		return !models.names(type).held().isEmpty();
 	}
 
 	private ObjectNode constructed(Class<?> type) {
@@ -156,12 +163,6 @@ public final class ModelDefaults {
 		return (node.isNumber() && node.asDouble() == 0.0)
 				|| (node.isBoolean() && !node.asBoolean())
 				|| (node.isArray() && node.isEmpty());
-	}
-
-	private static boolean isSection(Field field) {
-		Class<?> type = field.getType();
-
-		return !type.isArray() && !Collection.class.isAssignableFrom(type) && !Map.class.isAssignableFrom(type);
 	}
 
 	private static boolean isModel(Class<?> type) {

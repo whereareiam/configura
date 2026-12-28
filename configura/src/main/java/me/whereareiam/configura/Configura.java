@@ -14,6 +14,7 @@ import me.whereareiam.configura.common.merge.MergeEngine;
 import me.whereareiam.configura.common.merge.defaults.DefaultsProviderRegistry;
 import me.whereareiam.configura.common.merge.track.TrackedDefaults;
 import me.whereareiam.configura.common.merge.track.TrackedDefaultsFile;
+import me.whereareiam.configura.common.model.Models;
 import me.whereareiam.configura.common.reader.DefaultConfigReader;
 import me.whereareiam.configura.common.util.FileUtil;
 import me.whereareiam.configura.common.writer.DefaultConfigWriter;
@@ -90,14 +91,14 @@ public final class Configura {
 		mapperModules.addAll(featureRegistry.modules(plainMapper));
 		this.mapper = mapperFactory.apply(mapperModules);
 		this.documentProcessor = new DefaultDocumentProcessor(featureRegistry.typeResolvers(), featureRegistry.phases());
+		Models models = new Models(this.mapper, this.documentProcessor);
 		this.documentNames = new DocumentNames(
-				this.mapper,
-				this.documentProcessor,
+				models,
 				featureRegistry.typeResolvers(),
 				this.reservedKeys,
 				this.mergeBehavior.getUnknownFieldPolicy()
 		);
-		this.mergeEngine = new MergeEngine(this.mapper, this.defaultProviderRegistry, this.documentProcessor, this.mergeBehavior);
+		this.mergeEngine = new MergeEngine(this.mapper, this.defaultProviderRegistry, models, this.mergeBehavior);
 
 		this.reader = new DefaultConfigReader(this.extension, this.mapper, this.documentProcessor);
 		this.writer = new DefaultConfigWriter(this.extension, this.mapper, featureRegistry.writeHooks(), this.documentProcessor);

@@ -1,16 +1,13 @@
 package me.whereareiam.configura.common.document;
 
-import com.fasterxml.jackson.databind.AnnotationIntrospector;
-import com.fasterxml.jackson.databind.DeserializationConfig;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.introspect.AnnotatedMember;
-import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import me.whereareiam.configura.annotation.PreserveUnknownFields;
 import me.whereareiam.configura.annotation.merge.Merge;
-import me.whereareiam.configura.document.DocumentProcessor;
+import me.whereareiam.configura.common.model.ModelNames;
+import me.whereareiam.configura.common.model.ModelProperty;
+import me.whereareiam.configura.common.model.Models;
 import me.whereareiam.configura.document.DocumentTypeResolver;
 import me.whereareiam.configura.exception.ConfigException;
 import me.whereareiam.configura.type.UnknownFieldPolicy;
@@ -22,9 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Relates the names of a document to its model, at every level, before anything is merged or bound.
@@ -39,30 +34,24 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link PreserveUnknownFields} every name is accepted.
  */
 public final class DocumentNames {
-	private final ObjectMapper mapper;
-	private final DocumentProcessor documents;
+	private final Models models;
 	private final List<DocumentTypeResolver> typeResolvers;
 	private final Set<String> reservedKeys;
 	private final boolean rejects;
 
-	private final Map<JavaType, Optional<ModelNames>> models = new ConcurrentHashMap<>();
-
 	/**
-	 * @param mapper        mapper documents are bound with
-	 * @param documents     resolves the types of a document's sections
+	 * @param models        model types and their names
 	 * @param typeResolvers resolvers of the registered features, which name the keys they read themselves
 	 * @param reservedKeys  top-level keys the registered features own
 	 * @param policy        what happens to names no model has
 	 */
 	public DocumentNames(
-			@NotNull ObjectMapper mapper,
-			@NotNull DocumentProcessor documents,
+			@NotNull Models models,
 			@NotNull List<DocumentTypeResolver> typeResolvers,
 			@NotNull Set<String> reservedKeys,
 			@NotNull UnknownFieldPolicy policy
 	) {
-		this.mapper = mapper;
-		this.documents = documents;
+		this.models = models;
 		this.typeResolvers = List.copyOf(typeResolvers);
 		this.reservedKeys = Set.copyOf(reservedKeys);
 		this.rejects = policy == UnknownFieldPolicy.REJECT;
@@ -103,7 +92,7 @@ public final class DocumentNames {
 
 	private void resolve(JsonNode document, Class<?> type, String origin, DocumentPlace root) {
 		Findings findings = new Findings(new ArrayList<>(), new ArrayList<>());
-		section(document, mapper.constructType(type), root, findings);
+		section(document, models.type(type), root, findings);
 
 		if (rejects) findings.refuse(origin);
 	}
@@ -133,14 +122,14 @@ public final class DocumentNames {
 
 		JsonNode whole = place.over(section);
 		Class<?> declared = declaredType.getRawClass();
-		Class<?> resolved = documents.resolveType(declared, place.context(whole));
-		ModelNames model = names(resolved == declared ? declaredType : mapper.constructType(resolved));
-		if (model == null) return;
+		JavaType resolved = models.resolve(declaredType, place.context(whole));
+		if (!models.tellsNames(resolved)) return;
 
-		boolean open = place.open() || keepsUnknown(declared) || keepsUnknown(resolved);
+		ModelNames model = models.names(resolved);
+		boolean open = place.open() || keepsUnknown(declared) || keepsUnknown(resolved.getRawClass());
 		Map<String, String> writtenNames = rename(section, model, declared, place, findings);
 		writtenNames.forEach((name, written) -> {
-			BeanPropertyDefinition property = model.property(name);
+			ModelProperty property = model.property(name);
 			if (property != null) {
 				property(section.get(name), property, place.property(property, written, whole, open), findings);
 				return;
@@ -184,29 +173,8 @@ public final class DocumentNames {
 		return writtenNames;
 	}
 
-	private void property(JsonNode node, BeanPropertyDefinition property, DocumentPlace place, Findings findings) {
-		if (!readsValueItself(property)) value(node, property.getPrimaryType(), place, findings);
-	}
-
-	/** Tells whether annotations of a property read its value in another way than its type does. */
-	private boolean readsValueItself(BeanPropertyDefinition property) {
-		AnnotatedMember member = property.getPrimaryMember();
-		if (member == null) return true;
-
-		DeserializationConfig config = mapper.getDeserializationConfig();
-		AnnotationIntrospector annotations = config.getAnnotationIntrospector();
-		JavaType type = property.getPrimaryType();
-
-		return annotations.findDeserializer(member) != null
-				|| annotations.findContentDeserializer(member) != null
-				|| annotations.findDeserializationConverter(member) != null
-				|| annotations.findDeserializationContentConverter(member) != null
-				|| annotations.findPropertyTypeResolver(config, member, type) != null
-				|| type.isContainerType() && annotations.findPropertyContentTypeResolver(config, member, type) != null;
-	}
-
-	private @Nullable ModelNames names(JavaType type) {
-		return models.computeIfAbsent(type, model -> Optional.ofNullable(ModelNames.of(mapper, model))).orElse(null);
+	private void property(JsonNode node, ModelProperty property, DocumentPlace place, Findings findings) {
+		if (!property.readsValueItself()) value(node, property.type(), place, findings);
 	}
 
 	private boolean ownedByFeature(String name, Class<?> declaredType, DocumentPlace place) {
@@ -220,8 +188,7 @@ public final class DocumentNames {
 		Merge merge = list == null ? null : list.getAnnotation(Merge.class);
 		if (merge == null || merge.key().isEmpty() || !entry.isObject()) return null;
 
-		ModelNames model = names(entryType);
-		JsonNode key = entry.get(model == null ? merge.key() : model.writtenName(entry, merge.key()));
+		JsonNode key = entry.get(models.tellsNames(entryType) ? models.names(entryType).writtenName(entry, merge.key()) : merge.key());
 
 		return key == null || !key.isValueNode() || key.isNull() ? null : key.asText();
 	}
