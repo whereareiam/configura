@@ -11,6 +11,7 @@ import me.whereareiam.configura.common.merge.defaults.ModelDefaults;
 import me.whereareiam.configura.common.merge.track.TrackedDefaults;
 import me.whereareiam.configura.common.model.ModelNames;
 import me.whereareiam.configura.common.model.ModelProperty;
+import me.whereareiam.configura.common.model.ModelSection;
 import me.whereareiam.configura.common.model.Models;
 import me.whereareiam.configura.document.DocumentTypeContext;
 import me.whereareiam.configura.exception.ConfigException;
@@ -46,14 +47,14 @@ final class TreeMerge {
 	 *
 	 * @param source       what the file has, if anything
 	 * @param defaults     what the model has by default, if anything
-	 * @param ownerType    model type the keys belong to
+	 * @param section      what the object is bound to
 	 * @param keepsUnknown whether keys the model does not know are kept
 	 * @param path         JSON Pointer of the object for tracking, or null when it is not tracked
 	 */
 	ObjectNode object(
 			@Nullable JsonNode source,
 			@Nullable JsonNode defaults,
-			JavaType ownerType,
+			ModelSection section,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
@@ -62,9 +63,7 @@ final class TreeMerge {
 		ObjectNode defaultObject = defaults instanceof ObjectNode object ? object : mapper.createObjectNode();
 		ObjectNode current = sourceObject.isEmpty() ? defaultObject : sourceObject;
 
-		ModelNames names = models.names(ownerType);
-		boolean readsAnyName = !models.tellsNames(ownerType);
-
+		ModelNames names = section.names();
 		Set<String> keys = new LinkedHashSet<>();
 		sourceObject.fieldNames().forEachRemaining(keys::add);
 		defaultObject.fieldNames().forEachRemaining(keys::add);
@@ -79,7 +78,7 @@ final class TreeMerge {
 			}
 
 			if (defaultValue == null) {
-				if (keepsUnknown || readsAnyName || names.reads(key)) result.set(key, sourceValue.deepCopy());
+				if (keepsUnknown || section.reads(key)) result.set(key, sourceValue.deepCopy());
 				continue;
 			}
 
@@ -92,14 +91,14 @@ final class TreeMerge {
 					null
 			);
 			JavaType declaredType = property == null ? models.type(Object.class) : property.valueType();
-			JavaType valueType = models.resolve(declaredType, context);
-			boolean valueKeepsUnknown = keepsUnknown || keepsUnknown(property) || keepsUnknown(valueType.getRawClass());
+			ModelSection value = models.section(declaredType, context);
+			boolean valueKeepsUnknown = keepsUnknown || keepsUnknown(property) || keepsUnknown(value.type().getRawClass());
 
 			FieldRule rule = FieldRule.of(property);
 			String valuePath = path == null ? null : TrackedDefaults.child(path, key);
-			JsonNode merged = field(rule, property, sourceValue, defaultValue, valueType, valueKeepsUnknown, valuePath);
-			if (sourceValue != null && !rule.isMap() && !rule.isKeyedList() && changesType(merged, declaredType, valueType, context))
-				merged = withoutFollowing().field(rule, property, sourceValue, defaultValue, valueType, valueKeepsUnknown, valuePath);
+			JsonNode merged = field(rule, property, sourceValue, defaultValue, value, valueKeepsUnknown, valuePath);
+			if (sourceValue != null && !rule.isMap() && !rule.isKeyedList() && changesType(merged, value, context))
+				merged = withoutFollowing().field(rule, property, sourceValue, defaultValue, value, valueKeepsUnknown, valuePath);
 
 			if (merged != null && !merged.isNull()) result.set(key, merged);
 		}
@@ -120,17 +119,17 @@ final class TreeMerge {
 			@Nullable ModelProperty property,
 			@Nullable JsonNode source,
 			JsonNode defaults,
-			JavaType valueType,
+			ModelSection section,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
 		if (source == null && !rule.addsDefaultWhenAbsent()) return null;
 		if (source != null && !rule.fillsMissing()) return source.deepCopy();
 
-		if (rule.isMap()) return map(rule, property, source, defaults, valueType, keepsUnknown, path);
-		if (rule.isKeyedList()) return keyedList(rule, property, source, defaults, valueType, keepsUnknown, path);
-		if (source == null) return added(rule, property, defaults, valueType, keepsUnknown, path);
-		if (source.isObject() && defaults.isObject()) return object(source, defaults, valueType, keepsUnknown, path);
+		if (rule.isMap()) return map(rule, property, source, defaults, section, keepsUnknown, path);
+		if (rule.isKeyedList()) return keyedList(rule, property, source, defaults, section, keepsUnknown, path);
+		if (source == null) return added(rule, property, defaults, section, keepsUnknown, path);
+		if (source.isObject() && defaults.isObject()) return object(source, defaults, section, keepsUnknown, path);
 
 		return value(source, defaults, path);
 	}
@@ -143,11 +142,11 @@ final class TreeMerge {
 			FieldRule rule,
 			@Nullable ModelProperty property,
 			JsonNode defaults,
-			JavaType valueType,
+			ModelSection section,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
-		if (tracks(path)) field(rule, property, defaults, defaults, valueType, keepsUnknown, path);
+		if (tracks(path)) field(rule, property, defaults, defaults, section, keepsUnknown, path);
 
 		return defaults.deepCopy();
 	}
@@ -172,8 +171,7 @@ final class TreeMerge {
 	/** Tells whether following made a merged section resolve to another type than it was merged as. */
 	private boolean changesType(
 			@Nullable JsonNode merged,
-			JavaType declaredType,
-			JavaType mergedType,
+			ModelSection mergedAs,
 			DocumentTypeContext context
 	) {
 		if (tracked == null || !tracked.follows() || merged == null || !merged.isObject()) return false;
@@ -187,7 +185,7 @@ final class TreeMerge {
 				context.getKeyedListEntryKey()
 		);
 
-		return !models.resolve(declaredType, result).equals(mergedType);
+		return !models.section(mergedAs.declaredType(), result).type().equals(mergedAs.type());
 	}
 
 	/** Merges like this one, recording defaults without letting any value follow them. */
@@ -200,7 +198,7 @@ final class TreeMerge {
 			ModelProperty property,
 			@Nullable JsonNode source,
 			JsonNode defaults,
-			JavaType valueType,
+			ModelSection section,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
@@ -214,7 +212,7 @@ final class TreeMerge {
 		defaults.properties().forEach(entry -> defaultEntries.put(entry.getKey(), entry.getValue()));
 
 		ObjectNode result = mapper.createObjectNode();
-		entries(rule, property, sourceEntries, defaultEntries, source == null, valueType, keepsUnknown, false, path)
+		entries(rule, property, sourceEntries, defaultEntries, source == null, section.declaredType(), keepsUnknown, false, path)
 				.forEach(result::set);
 
 		return result;
@@ -225,7 +223,7 @@ final class TreeMerge {
 			ModelProperty property,
 			@Nullable JsonNode source,
 			JsonNode defaults,
-			JavaType entryType,
+			ModelSection section,
 			boolean keepsUnknown,
 			@Nullable String path
 	) {
@@ -236,7 +234,7 @@ final class TreeMerge {
 		Map<String, JsonNode> defaultEntries = index(rule, property, defaults, "default");
 
 		ArrayNode result = mapper.createArrayNode();
-		entries(rule, property, sourceEntries, defaultEntries, source == null, entryType, keepsUnknown, true, path)
+		entries(rule, property, sourceEntries, defaultEntries, source == null, section.declaredType(), keepsUnknown, true, path)
 				.values()
 				.forEach(result::add);
 
@@ -301,18 +299,18 @@ final class TreeMerge {
 				list ? null : key,
 				list ? key : null
 		);
-		JavaType entryType = models.resolve(declaredType, context);
-		JsonNode defaults = entryDefaults(modelDefaults.ofType(entryType, defaultsPolicy, context), keyedDefault, entryType, keepsUnknown);
+		ModelSection section = models.section(declaredType, context);
+		JsonNode defaults = entryDefaults(modelDefaults.ofType(section.type(), defaultsPolicy, context), keyedDefault, section, keepsUnknown);
 
 		if (defaults == null) return source == null ? mapper.nullNode() : source.deepCopy();
 		if (list && !defaults.isObject())
 			throw new ConfigException("Field " + property + " is merged by key, so its entries must be objects");
 
 		if (defaults.isObject()) {
-			JsonNode merged = object(source, defaults, entryType, keepsUnknown, path);
-			if (source == null || !changesType(merged, declaredType, entryType, context)) return merged;
+			JsonNode merged = object(source, defaults, section, keepsUnknown, path);
+			if (source == null || !changesType(merged, section, context)) return merged;
 
-			return withoutFollowing().object(source, defaults, entryType, keepsUnknown, path);
+			return withoutFollowing().object(source, defaults, section, keepsUnknown, path);
 		}
 
 		return value(source == null || source.isNull() ? defaults : source, defaults, path);
@@ -322,7 +320,7 @@ final class TreeMerge {
 	private @Nullable JsonNode entryDefaults(
 			@Nullable JsonNode typeDefaults,
 			@Nullable JsonNode keyedDefault,
-			JavaType entryType,
+			ModelSection section,
 			boolean keepsUnknown
 	) {
 		boolean keyed = keyedDefault != null && !keyedDefault.isNull();
@@ -330,7 +328,7 @@ final class TreeMerge {
 		if (!keyed) return typeDefaults.deepCopy();
 		if (!typeDefaults.isObject() || !keyedDefault.isObject()) return keyedDefault.deepCopy();
 
-		return object(keyedDefault, typeDefaults, entryType, keepsUnknown, null);
+		return object(keyedDefault, typeDefaults, section, keepsUnknown, null);
 	}
 
 	private Map<String, JsonNode> index(FieldRule rule, ModelProperty property, JsonNode list, String origin) {

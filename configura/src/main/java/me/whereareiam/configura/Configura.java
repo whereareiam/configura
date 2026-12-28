@@ -94,7 +94,6 @@ public final class Configura {
 		Models models = new Models(this.mapper, this.documentProcessor);
 		this.documentNames = new DocumentNames(
 				models,
-				featureRegistry.typeResolvers(),
 				this.reservedKeys,
 				this.mergeBehavior.getUnknownFieldPolicy()
 		);

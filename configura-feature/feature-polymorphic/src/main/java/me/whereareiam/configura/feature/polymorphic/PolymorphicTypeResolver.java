@@ -9,6 +9,7 @@ import me.whereareiam.configura.feature.polymorphic.api.model.PolymorphicDefinit
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -47,6 +48,19 @@ public final class PolymorphicTypeResolver implements DocumentTypeResolver {
 		if (definition != null) return definition;
 
 		return fromAnnotation(declaredType.getAnnotation(Polymorphic.class));
+	}
+
+	/**
+	 * Tells whether a type may stand for a polymorphic one, being one itself or having one above it.
+	 *
+	 * @param type model type
+	 * @return whether a value of the type may need a discriminator
+	 */
+	public boolean hasPolymorphicBase(@Nullable Class<?> type) {
+		if (type == null) return false;
+		if (definition(type) != null || hasPolymorphicBase(type.getSuperclass())) return true;
+
+		return Arrays.stream(type.getInterfaces()).anyMatch(this::hasPolymorphicBase);
 	}
 
 	/**

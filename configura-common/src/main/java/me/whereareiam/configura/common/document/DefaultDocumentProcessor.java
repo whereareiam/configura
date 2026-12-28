@@ -7,7 +7,9 @@ import me.whereareiam.configura.document.DocumentTypeResolver;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class DefaultDocumentProcessor implements DocumentProcessor {
 	private final List<DocumentTypeResolver> typeResolvers;
@@ -37,6 +39,15 @@ public final class DefaultDocumentProcessor implements DocumentProcessor {
 		}
 
 		return declaredType;
+	}
+
+	@Override
+	public @NotNull Set<String> ownKeys(@NotNull Class<?> declaredType) {
+		Set<String> keys = new HashSet<>();
+		for (DocumentTypeResolver resolver : typeResolvers)
+			keys.addAll(resolver.ownKeys(declaredType));
+
+		return keys;
 	}
 
 	@Override

@@ -35,7 +35,7 @@ public final class CommentResolver {
 		if (document == null || type == null) return DocumentComments.none();
 
 		Map<String, List<String>> lines = new HashMap<>();
-		JavaType rootType = models.resolve(models.type(type), new DocumentTypeContext(document, null, null, null, null, null));
+		JavaType rootType = models.section(models.type(type), new DocumentTypeContext(document, null, null, null, null, null)).type();
 		Comment header = rootType.getRawClass().getAnnotation(Comment.class);
 		if (header != null) lines.put("", List.of(header.value()));
 
@@ -80,7 +80,7 @@ public final class CommentResolver {
 		}
 
 		DocumentTypeContext context = new DocumentTypeContext(value, parent, property.field(), property.name(), null, null);
-		object(value, models.resolve(property.valueType(), context), path, lines);
+		object(value, models.section(property.valueType(), context).type(), path, lines);
 	}
 
 	/** Collects the comments of one entry of a map or list, which has a key only in a map. */
@@ -95,7 +95,7 @@ public final class CommentResolver {
 		DocumentTypeContext context = new DocumentTypeContext(entry, null, property.field(), property.javaName(), mapKey, null);
 
 		path.add(step);
-		object(entry, models.resolve(property.valueType(), context), path, lines);
+		object(entry, models.section(property.valueType(), context).type(), path, lines);
 		path.remove(path.size() - 1);
 	}
 

@@ -72,6 +72,20 @@ Values are matched exactly, including case.
 A base type may be a target of its own mapping, and a base type that is not abstract is also what
 a node without a discriminator is bound to when no rule applies.
 
+### The discriminator in the file
+
+A subtype does not need a field for the discriminator. `update` and `merge` keep the one the user wrote, and
+a value without one, such as a default, is written with the value of the mapping closest to its class:
+
+```java
+class Settings {
+	public Storage storage = new FileStorage();   // written with "type: FILE"
+}
+```
+
+This holds where the base type is declared: a field, or the entries of a list or map. A field declared as a
+subtype needs no discriminator and gets none, and neither does a subtype written as the root of a document.
+
 ### When no subtype can be chosen
 
 Loading fails with a `ConfigException` instead of guessing. Inside a larger document the message

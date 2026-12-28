@@ -6,7 +6,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import me.whereareiam.configura.common.merge.defaults.DefaultsProviderRegistry;
 import me.whereareiam.configura.common.merge.defaults.ModelDefaults;
 import me.whereareiam.configura.common.merge.track.TrackedDefaults;
+import me.whereareiam.configura.common.model.ModelSection;
 import me.whereareiam.configura.common.model.Models;
+import me.whereareiam.configura.document.DocumentTypeContext;
 import me.whereareiam.configura.merge.MergeBehavior;
 import me.whereareiam.configura.type.PrimitiveDefaultPolicy;
 import me.whereareiam.configura.type.UnknownFieldPolicy;
@@ -78,7 +80,11 @@ public final class MergeEngine {
 		// With REJECT the document was checked before, so a key the merge has no field for is one the model reads.
 		boolean keepsUnknown = behavior.getUnknownFieldPolicy() != UnknownFieldPolicy.DROP || TreeMerge.keepsUnknown(type);
 
+		ObjectNode defaults = modelDefaults.of(model, type, policy);
+		JsonNode current = source == null || source.isEmpty() ? defaults : source;
+		ModelSection root = models.section(models.type(type), new DocumentTypeContext(current, null, null, null, null, null));
+
 		return new TreeMerge(mapper, models, modelDefaults, policy, tracked)
-				.object(source, modelDefaults.of(model, type, policy), models.type(type), keepsUnknown, tracked == null ? null : "");
+				.object(source, defaults, root, keepsUnknown, tracked == null ? null : "");
 	}
 }
