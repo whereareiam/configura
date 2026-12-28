@@ -23,3 +23,10 @@ them, and a field can be renamed without losing what users wrote under its old n
 - `update` drops the key of a `@JsonIgnore` field, which the model never reads.
 - `update` and `merge` keep the discriminator of a polymorphic section when its subtype has no field for it, and
   write the discriminator of a default that does not set one.
+- `update` and `merge` fill a polymorphic section with the defaults of the subtype the file chose. Before, they added
+  those of the model's default, such as `color` of an `A` in a section the user made a `B`, and could turn a section
+  without a discriminator into the default's subtype. What 3.0.0 added this way is dropped by the next `update`; with
+  `REJECT`, delete it from the file first.
+- A value the model sets on its default is no longer filled into a section of another subtype. Set it in the
+  subtype's own initializer or `DefaultsProvider` when both need it.
+- A polymorphic field without a default is now completed too, so `update` may add keys to such a section.

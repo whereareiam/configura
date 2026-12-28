@@ -114,6 +114,9 @@ public class Providers {
 Each entry of a map or keyed list is completed from the default entry with the same key and from the
 defaults of the entry's type, so an entry the user adds on their own still gets its type's defaults.
 
+A section or entry the user made another [subtype](features/POLYMORPHIC.md#defaults-of-the-chosen-subtype) than
+the default has takes the defaults of its own type; nothing of the default is filled in.
+
 A key an `@JsonAnySetter` takes is read, so it is kept. So is one a feature reads, such as the discriminator
 of a [polymorphic](features/POLYMORPHIC.md#the-discriminator-in-the-file) section, whether or not the model has a field for it. Nothing is dropped from a value with a deserializer
 of its own, or read through Jackson's `@JsonTypeInfo`, since only the deserializer knows its names.
@@ -227,8 +230,9 @@ as it is in the file.
 
 A section never changes its type by itself. When a [polymorphic](features/POLYMORPHIC.md) section's
 default moves to another type, a file still holding the old default keeps its type and its values,
-because following only the discriminator would mix the fields of two types. The user switches the
-type by editing the section; values inside a section whose type stays the same follow as usual.
+and gets nothing of the new default, because that would mix the fields of two types. The user switches
+the type by editing the section. Values inside a section follow as usual when it has the type of the
+default, or when the user chose its type; they then follow the defaults of that type.
 
 Some values must never change by themselves, such as a server address the user may have left at
 its default on purpose. Mark them with `@Merge(present = WhenPresent.KEEP_AS_WRITTEN)`; a value
